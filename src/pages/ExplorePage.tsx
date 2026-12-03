@@ -63,7 +63,7 @@ export default function ExplorePage() {
           ? a.name.localeCompare(b.name, 'ar')
           : ratingOf(b.avgRating, b.ratingCount) - ratingOf(a.avgRating, a.ratingCount),
       )
-  }, [q, branch, category, minRating, sort])
+  }, [places, q, branch, category, minRating, sort])
 
   const availableBranches = Array.from(new Set([...BRANCHES, ...places.map(place => place.branch)]))
   const branchOptions: Option[] = [{ value: ALL, label: 'الكل' }, ...availableBranches.map(branch => ({ value: branch, label: branch }))]
