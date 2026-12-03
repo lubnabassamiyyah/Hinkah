@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Card, LinkButton, PageHeader } from '../ui'
 import { getSupabase } from '../lib/supabase'
+import { subscribeToRealtimeTables } from '../lib/database'
 import { firebaseAuth } from '../lib/firebase'
 import { ensureFirebaseProfileId } from '../lib/auth'
 
@@ -57,7 +58,10 @@ export default function AdminPage() {
   useEffect(() => {
     let active = true
     load().catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'تعذر تحميل لوحة الإدارة.') }).finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+    const unsubscribe = subscribeToRealtimeTables(['places', 'reviews', 'reports'], () => {
+      load().catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'تعذر تحديث لوحة الإدارة.') })
+    })
+    return () => { active = false; unsubscribe() }
   }, [])
 
   async function moderatePlace(place: Suggestion, approve: boolean) {

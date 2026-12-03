@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { Place } from '../data/places'
-import { fetchPlaces } from './database'
+import { fetchPlaces, subscribeToRealtimeTables } from './database'
 
 function placesLoadError(reason: unknown) {
   const message = reason instanceof Error
@@ -25,13 +25,34 @@ export function usePlaces() {
 
   useEffect(() => {
     let active = true
-    fetchPlaces()
-      .then(rows => { if (active) setPlaces(rows) })
-      .catch(reason => {
-        if (active) setError(placesLoadError(reason))
-      })
-      .finally(() => { if (active) setLoading(false) })
-    return () => { active = false }
+    let latestRequest = 0
+    const refresh = () => {
+      const request = ++latestRequest
+      void fetchPlaces()
+        .then(rows => {
+          if (active && request === latestRequest) {
+            setPlaces(rows)
+            setError('')
+          }
+        })
+        .catch(reason => {
+          if (active && request === latestRequest) setError(placesLoadError(reason))
+        })
+        .finally(() => { if (active && request === latestRequest) setLoading(false) })
+    }
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    refresh()
+    const unsubscribe = subscribeToRealtimeTables(['places', 'reviews', 'review_replies'], refresh)
+    window.addEventListener('focus', refreshWhenVisible)
+    document.addEventListener('visibilitychange', refreshWhenVisible)
+    return () => {
+      active = false
+      unsubscribe()
+      window.removeEventListener('focus', refreshWhenVisible)
+      document.removeEventListener('visibilitychange', refreshWhenVisible)
+    }
   }, [])
 
   return { places, loading, error }

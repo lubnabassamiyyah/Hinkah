@@ -11,7 +11,9 @@ export type Review = {
   text: string
   date: string
   helpful: number
-  replies?: { id: string; author: string; date: string; text: string; likes: number; dislikes: number }[]
+  unhelpful?: number
+  myVote?: 'like' | 'dislike' | null
+  replies?: { id: string; author: string; date: string; text: string; likes: number; dislikes: number; myVote?: 'like' | 'dislike' | null }[]
 }
 
 export type Place = {

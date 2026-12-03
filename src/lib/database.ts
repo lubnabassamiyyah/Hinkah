@@ -36,6 +36,14 @@ type ReplyRow = {
   profiles: Relation<{ full_name: string | null }>
 }
 
+type VoteSummaryRow = {
+  target_type: 'review' | 'reply'
+  target_id: string
+  likes: number
+  dislikes: number
+  my_vote: -1 | 1 | null
+}
+
 function relationValue<T>(value: Relation<T>): T | null {
   return Array.isArray(value) ? value[0] ?? null : value
 }
@@ -63,7 +71,7 @@ export async function fetchPlaces(): Promise<Place[]> {
   const client = getSupabase()
   const user = currentFirebaseUser()
   const profileId = user?.emailVerified ? await ensureFirebaseProfileId(user) : null
-  const [{ data: placeRows, error: placeError }, { data: reviewRows, error: reviewError }, { data: replyRows, error: replyError }] = await Promise.all([
+  const [{ data: placeRows, error: placeError }, { data: reviewRows, error: reviewError }, { data: replyRows, error: replyError }, { data: voteRows, error: voteError }] = await Promise.all([
     client.from('places')
       .select('id,name,description,building,floor,location_details,directions,image_path,category:place_categories(name),campus:campuses(name)')
       .eq('status', 'approved').eq('is_hidden', false).order('name'),
@@ -73,10 +81,17 @@ export async function fetchPlaces(): Promise<Place[]> {
     client.from('review_replies')
       .select('id,review_id,content,created_at,profiles(full_name)')
       .eq('is_hidden', false).order('created_at'),
+    client.rpc('get_public_vote_summary'),
   ])
   if (placeError) throw placeError
   if (reviewError) throw reviewError
   if (replyError) throw replyError
+  if (voteError) throw voteError
+
+  const votesByTarget = new Map<string, VoteSummaryRow>()
+  for (const vote of (voteRows ?? []) as VoteSummaryRow[]) {
+    votesByTarget.set(`${vote.target_type}:${vote.target_id}`, vote)
+  }
 
   const ownReviewIds = new Set<string>()
   if (profileId) {
@@ -109,14 +124,17 @@ export async function fetchPlaces(): Promise<Place[]> {
       tags: review.tags ?? [],
       text: review.content,
       date: displayDate(review.created_at),
-      helpful: 0,
+      helpful: votesByTarget.get(`review:${review.id}`)?.likes ?? 0,
+      unhelpful: votesByTarget.get(`review:${review.id}`)?.dislikes ?? 0,
+      myVote: voteLabel(votesByTarget.get(`review:${review.id}`)?.my_vote),
       replies: (repliesByReview.get(review.id) ?? []).map(reply => ({
         id: reply.id,
         author: relationValue(reply.profiles)?.full_name || 'عضو حنكة',
         date: displayDate(reply.created_at),
         text: reply.content,
-        likes: 0,
-        dislikes: 0,
+        likes: votesByTarget.get(`reply:${reply.id}`)?.likes ?? 0,
+        dislikes: votesByTarget.get(`reply:${reply.id}`)?.dislikes ?? 0,
+        myVote: voteLabel(votesByTarget.get(`reply:${reply.id}`)?.my_vote),
       })),
     }))
     const location = locationParts(row)
@@ -135,6 +153,26 @@ export async function fetchPlaces(): Promise<Place[]> {
       reviews,
     }
   }))
+}
+
+function voteLabel(vote: number | null | undefined): 'like' | 'dislike' | null {
+  return vote === 1 ? 'like' : vote === -1 ? 'dislike' : null
+}
+
+export function subscribeToRealtimeTables(tables: string[], onChange: () => void) {
+  const client = getSupabase()
+  const channel = client.channel(`hinkah-live-${crypto.randomUUID()}`)
+  for (const table of tables) {
+    channel.on('postgres_changes', { event: '*', schema: 'public', table }, onChange)
+  }
+  channel.subscribe()
+  return () => { void client.removeChannel(channel) }
+}
+
+export async function setReviewVote(target: 'review' | 'reply', id: string, vote: -1 | 0 | 1) {
+  const { error } = await getSupabase().rpc(target === 'review' ? 'cast_review_vote' : 'cast_reply_vote',
+    target === 'review' ? { p_review_id: id, p_vote: vote } : { p_reply_id: id, p_vote: vote })
+  if (error) throw error
 }
 
 export async function submitReview(input: { placeId: string; overall: number; tags: string[]; body: string }) {
