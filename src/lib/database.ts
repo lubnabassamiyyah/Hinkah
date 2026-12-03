@@ -79,7 +79,7 @@ export async function fetchPlaces(): Promise<Place[]> {
       .select('id,place_id,rating,content,tags,created_at,profiles(full_name)')
       .eq('is_hidden', false).order('created_at', { ascending: false }),
     client.from('review_replies')
-      .select('id,review_id,content,created_at,profiles(full_name)')
+      .select('id,review_id,content,created_at,profiles!review_replies_user_id_fkey(full_name)')
       .eq('is_hidden', false).order('created_at'),
     client.rpc('get_public_vote_summary'),
   ])
