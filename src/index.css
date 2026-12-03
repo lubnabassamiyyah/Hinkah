@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Tajawal", "Segoe UI", Tahoma, sans-serif;
+  --font-sans: "Cairo", "Segoe UI", Tahoma, sans-serif;
   --color-brand-50: #f5f2fb;
   --color-brand-100: #e8dff6;
   --color-brand-200: #d8c8f0;
@@ -29,7 +29,8 @@
 
 
 /* Accessible high-contrast mode: toggled from the shared site header. */
-html.high-contrast {
+html.high-contrast,
+html.adaptive-high-contrast {
   --color-brand-50: #ffffff;
   --color-brand-100: #c5c5c5;
   --color-brand-200: #a0a0a0;
@@ -43,37 +44,69 @@ html.high-contrast {
   color: #000000 !important;
 }
 html.high-contrast body,
+html.adaptive-high-contrast body,
 html.high-contrast main,
+html.adaptive-high-contrast main,
 html.high-contrast header,
+html.adaptive-high-contrast header,
 html.high-contrast nav,
+html.adaptive-high-contrast nav,
 html.high-contrast section,
+html.adaptive-high-contrast section,
 html.high-contrast article,
+html.adaptive-high-contrast article,
 html.high-contrast [class*="bg-white"],
-html.high-contrast [class*="bg-brand"] {
+html.adaptive-high-contrast [class*="bg-white"],
+html.high-contrast [class*="bg-brand"],
+html.adaptive-high-contrast [class*="bg-brand"] {
   background-color: #ffffff !important;
   color: #000000 !important;
 }
 html.high-contrast a,
+html.adaptive-high-contrast a,
 html.high-contrast button,
+html.adaptive-high-contrast button,
 html.high-contrast input,
+html.adaptive-high-contrast input,
 html.high-contrast textarea,
-html.high-contrast select {
+html.adaptive-high-contrast textarea,
+html.high-contrast select,
+html.adaptive-high-contrast select {
   color: #000000 !important;
 }
 html.high-contrast button,
+html.adaptive-high-contrast button,
 html.high-contrast input,
+html.adaptive-high-contrast input,
 html.high-contrast textarea,
+html.adaptive-high-contrast textarea,
 html.high-contrast select,
+html.adaptive-high-contrast select,
 html.high-contrast section,
+html.adaptive-high-contrast section,
 html.high-contrast article,
-html.high-contrast nav {
+html.adaptive-high-contrast article,
+html.high-contrast nav,
+html.adaptive-high-contrast nav {
   border-color: #000000 !important;
 }
-html.high-contrast :focus-visible {
+html.high-contrast :focus-visible,
+html.adaptive-high-contrast :focus-visible {
   outline: 4px solid #000000 !important;
   outline-offset: 3px !important;
 }
 html.high-contrast [class*="text-muted"],
-html.high-contrast [class*="text-brand"] {
+html.adaptive-high-contrast [class*="text-muted"],
+html.high-contrast [class*="text-brand"],
+html.adaptive-high-contrast [class*="text-brand"] {
   color: #000000 !important;
+}
+/* Preserve a clear selected state after the high-contrast palette overrides. */
+html.high-contrast button[aria-pressed="true"],
+html.adaptive-high-contrast button[aria-pressed="true"],
+html.high-contrast a[aria-current="page"],
+html.adaptive-high-contrast a[aria-current="page"] {
+  background-color: #000000 !important;
+  border-color: #000000 !important;
+  color: #ffffff !important;
 }

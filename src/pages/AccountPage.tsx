@@ -1,210 +1,147 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, Heart, User } from 'lucide-react'
-import LevelBadge from '../components/LevelBadge'
-import { favorites, myRatings, myReplies, mySuggestions, profile } from '../data/profile'
-import type { SuggestionStatus } from '../data/profile'
-import { getLevel, getNextLevel, LEVEL_LABELS, LEVEL_RULES } from '../lib/levels'
+import { Heart, User } from 'lucide-react'
 import { Button, Card, EmptyState, LinkButton, PageHeader } from '../ui'
+import { getSupabase } from '../lib/supabase'
+import { firebaseAuth, authPersistenceReady } from '../lib/firebase'
+import { signOut as firebaseSignOut } from 'firebase/auth'
+import { ensureFirebaseProfileId } from '../lib/auth'
+import { deleteOwnPlace, deleteOwnReview } from '../lib/database'
 
-type Tab = 'ratings' | 'replies'
+type Activity = { id: string; place_id: string; rating: number; content: string; is_hidden: boolean; created_at: string; places: { name: string }[] | null }
+type Suggestion = { id: string; name: string; building: string; status: string; location_details: string | null }
+type Favorite = { place_id: string; places: { name: string; building: string; location_details: string; place_categories: { name: string }[] | null }[] | null }
 
-const suggestionStyles: Record<SuggestionStatus, { label: string; className: string }> = {
-  pending: { label: 'قيد المراجعة', className: 'bg-amber-50 text-amber-800' },
-  approved: { label: 'تمت الموافقة', className: 'bg-emerald-50 text-emerald-800' },
-  needs_edit: { label: 'يحتاج إلى تعديل', className: 'bg-brand-100 text-brand-900' },
-}
-
-const settingsRows = ['الملف الشخصي', 'الإشعارات', 'الخصوصية والأمان', 'المساعدة والدعم', 'الشروط والأحكام', 'عن حنكة']
+const statusLabels: Record<string, string> = { pending: 'قيد المراجعة', approved: 'منشور', rejected: 'مرفوض' }
 
 export default function AccountPage() {
-  const [tab, setTab] = useState<Tab>('ratings')
-  const [showLevels, setShowLevels] = useState(false)
-  const level = getLevel(profile.likes)
-  const next = getNextLevel(profile.likes)
+  const [user, setUser] = useState<{ id: string; email?: string; name: string } | null>(null)
+  const [reviews, setReviews] = useState<Activity[]>([])
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  const [favorites, setFavorites] = useState<Favorite[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [busyDeleteId, setBusyDeleteId] = useState('')
 
-  const tabs: { id: Tab; label: string; count: number }[] = [
-    { id: 'ratings', label: 'تقييماتي', count: myRatings.length },
-    { id: 'replies', label: 'ردودي', count: myReplies.length },
-  ]
+  useEffect(() => {
+    let active = true
+    async function loadAccount() {
+      try {
+        await authPersistenceReady
+        await firebaseAuth.authStateReady()
+        const currentUser = firebaseAuth.currentUser
+        if (!currentUser?.emailVerified) {
+          if (active) setLoading(false)
+          return
+        }
+        const profileId = await ensureFirebaseProfileId(currentUser)
+        const client = getSupabase()
+        const [reviewResult, suggestionResult, favoriteResult] = await Promise.all([
+          client.from('reviews').select('id,place_id,rating,content,is_hidden,created_at,places(name)').eq('user_id', profileId).order('created_at', { ascending: false }),
+          client.from('places').select('id,name,building,status,location_details').eq('submitted_by', profileId).order('created_at', { ascending: false }),
+          client.from('saved_places').select('place_id,places(name,building,location_details,place_categories(name))').eq('user_id', profileId),
+        ])
+        if (reviewResult.error) throw reviewResult.error
+        if (suggestionResult.error) throw suggestionResult.error
+        if (favoriteResult.error) throw favoriteResult.error
+        if (active) {
+          setUser({ id: profileId, email: currentUser.email ?? undefined, name: currentUser.displayName || currentUser.email || 'عضو حنكة' })
+          setReviews((reviewResult.data ?? []) as Activity[])
+          setSuggestions((suggestionResult.data ?? []) as Suggestion[])
+          setFavorites((favoriteResult.data ?? []) as Favorite[])
+        }
+      } catch (reason) {
+        if (active) setError(reason instanceof Error ? reason.message : 'تعذر تحميل بيانات الحساب.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void loadAccount()
+    return () => { active = false }
+  }, [])
+
+  async function signOut() {
+    try {
+      await firebaseSignOut(firebaseAuth)
+      setUser(null)
+      setReviews([])
+      setSuggestions([])
+      setFavorites([])
+    } catch {
+      setError('تعذر تسجيل الخروج. حاول مرة أخرى.')
+    }
+  }
+
+  async function removeReview(reviewId: string) {
+    if (!window.confirm('حذف التقييم نهائيًا؟ لا يمكن التراجع عن ذلك.')) return
+    setBusyDeleteId(reviewId)
+    setError('')
+    try {
+      await deleteOwnReview(reviewId)
+      setReviews(current => current.filter(review => review.id !== reviewId))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'تعذر حذف التقييم.')
+    } finally {
+      setBusyDeleteId('')
+    }
+  }
+
+  async function removePlace(placeId: string) {
+    if (!window.confirm('حذف اقتراح المكان من حسابك؟ الأماكن المنشورة ستُؤرشف للحفاظ على تقييماتها.')) return
+    setBusyDeleteId(placeId)
+    setError('')
+    try {
+      await deleteOwnPlace(placeId)
+      setSuggestions(current => current.filter(place => place.id !== placeId))
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'تعذر حذف اقتراح المكان.')
+    } finally {
+      setBusyDeleteId('')
+    }
+  }
 
   return (
     <div className="space-y-5">
       <PageHeader title="حسابي" />
-
-      <Card className="flex flex-col gap-3 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
-        <p>بيانات تجريبية لعرض التصميم، وتسجيل الدخول سيُربط في المرحلة التالية.</p>
-        <div className="flex gap-2">
-          <LinkButton to="/login" variant="secondary">تسجيل الدخول</LinkButton>
-          <LinkButton to="/register" variant="ghost">إنشاء حساب</LinkButton>
-        </div>
-      </Card>
-
-      <Card className="flex flex-col items-center gap-3 text-center sm:flex-row sm:items-center sm:text-start">
-        <span className="flex size-20 shrink-0 items-center justify-center rounded-full bg-brand-100 text-brand-900">
-          <User size={34} aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1 space-y-2">
-          <h2 className="text-xl font-extrabold">{profile.displayName}</h2>
-          <p className="text-muted">{profile.role}</p>
-          <button type="button" onClick={() => setShowLevels(true)} aria-label="عرض شرح مستويات حنكة" className="rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-700">
-            <LevelBadge level={level} />
-          </button>
-          <p className="text-xs text-brand-700">اضغطي على رتبتك لمعرفة مستويات حنكة</p>
-          <p className="text-sm text-muted">
-            {next
-              ? `تحتاج ${next.remaining} XP إضافية للوصول إلى ${LEVEL_LABELS[next.level]}`
-              : 'وصلت إلى أعلى مستوى'}
-          </p>
-        </div>
-      </Card>
-
-      {showLevels && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="presentation" onClick={() => setShowLevels(false)}>
-          <section role="dialog" aria-modal="true" aria-labelledby="levels-dialog-title" className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl" onClick={e => e.stopPropagation()}>
-            <div className="flex items-start justify-between gap-3">
-              <h2 id="levels-dialog-title" className="text-xl font-extrabold">مستويات حنكة</h2>
-              <button type="button" onClick={() => setShowLevels(false)} className="rounded-lg px-3 py-1 font-bold hover:bg-brand-50" aria-label="إغلاق">✕</button>
-            </div>
-            <p className="mt-2 text-sm leading-relaxed text-muted">المستويات تعكس مساهمة المستخدم وتفاعل المجتمع مع محتواه.</p>
-            <div className="mt-4 space-y-3">
-              <article className="rounded-xl border border-brand-100 p-4">
-                <LevelBadge level="contributor" />
-                <p className="mt-2 font-bold">بداية المشاركة</p>
-                <p className="mt-1 text-sm leading-relaxed">المستوى الأساسي لكل عضو. شارك تقييمات وملاحظات تساعد الطلاب على اكتشاف الأماكن والخدمات.</p>
-              </article>
-              <article className="rounded-xl border border-brand-100 p-4">
-                <LevelBadge level="experienced" />
-                <p className="mt-2 font-bold">مساهم نشط</p>
-                <p className="mt-1 text-sm leading-relaxed">للمساهمين الذين تلقّت مشاركاتهم تفاعلاً وإعجابات من المجتمع، ويُظهرون استمراراً في إثراء محتوى حنكة.</p>
-                <p className="mt-2 text-xs text-muted">الحد التجريبي الحالي: {LEVEL_RULES.experienced.minXP} XP.</p>
-              </article>
-              <article className="rounded-xl border border-brand-100 p-4">
-                <LevelBadge level="elite" />
-                <p className="mt-2 font-bold">أعلى مستويات المساهمة</p>
-                <p className="mt-1 text-sm leading-relaxed">للمساهمين ذوي التفاعل الأعلى، تقديراً للمساهمات التي تفيد مجتمع الجامعة.</p>
-                <p className="mt-2 text-xs text-muted">الحد التجريبي الحالي: {LEVEL_RULES.elite.minXP} XP.</p>
-              </article>
-            </div>
-            <Button full className="mt-4" onClick={() => setShowLevels(false)}>فهمت</Button>
-          </section>
-        </div>
-      )}
-
-      <section aria-label="إحصائيات" className="grid grid-cols-3 gap-2 sm:gap-4">
-        {[
-          { label: 'مكاناً قيّمته', value: profile.placesRated },
-          { label: 'تقييماً', value: profile.ratingsCount },
-          { label: 'XP', value: profile.likes },
-        ].map(s => (
-          <div key={s.label} className="rounded-2xl border border-brand-100 bg-white p-3 text-center shadow-sm">
-            <p className="text-2xl font-extrabold text-brand-900 sm:text-3xl">{s.value}</p>
-            <p className="mt-1 text-xs text-muted sm:text-sm">{s.label}</p>
-          </div>
-        ))}
-      </section>
-
-      <section aria-labelledby="activity-title" className="space-y-3">
-        <h2 id="activity-title" className="text-xl font-bold">نشاطي</h2>
-        <div role="tablist" aria-label="نشاطي" className="grid grid-cols-2 gap-2 rounded-2xl border border-brand-100 bg-white p-1">
-          {tabs.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              role="tab"
-              id={`tab-${t.id}`}
-              aria-selected={tab === t.id}
-              aria-controls="activity-panel"
-              onClick={() => setTab(t.id)}
-              className={`min-h-11 rounded-xl px-2 text-sm font-bold transition ${tab === t.id ? 'bg-brand-900 text-white' : 'text-brand-900 hover:bg-brand-50'}`}
-            >
-              {t.label} ({t.count})
-            </button>
+      {loading ? <p className="text-sm text-muted">جارٍ تحميل الحساب…</p> : error ? <Card><p role="alert" className="text-sm text-red-700">{error}</p></Card> : !user ? (
+        <Card className="space-y-4 text-center">
+          <p className="text-muted">سجّل الدخول لمتابعة تقييماتك واقتراحاتك والأماكن المفضلة.</p>
+          <div className="flex justify-center gap-2"><LinkButton to="/login">تسجيل الدخول</LinkButton><LinkButton to="/register" variant="secondary">إنشاء حساب</LinkButton></div>
+        </Card>
+      ) : <>
+        <Card className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-start">
+          <span className="flex size-16 items-center justify-center rounded-full bg-brand-100 text-brand-900"><User size={30} aria-hidden="true" /></span>
+          <div className="min-w-0 flex-1"><h2 className="text-xl font-extrabold">{user.name}</h2><p className="text-sm text-muted" dir="ltr">{user.email}</p></div>
+          <Button variant="secondary" onClick={signOut}>تسجيل الخروج</Button>
+        </Card>
+        <section className="grid grid-cols-3 gap-2 sm:gap-4" aria-label="إحصائيات الحساب">
+          {[{ label: 'تقييماتي', value: reviews.length }, { label: 'اقتراحاتي', value: suggestions.length }, { label: 'المفضلة', value: favorites.length }].map(item => (
+            <div key={item.label} className="rounded-2xl border border-brand-100 bg-white p-3 text-center shadow-sm"><p className="text-2xl font-extrabold text-brand-900">{item.value}</p><p className="mt-1 text-xs text-muted sm:text-sm">{item.label}</p></div>
           ))}
-        </div>
-
-        <div role="tabpanel" id="activity-panel" aria-labelledby={`tab-${tab}`} className="space-y-3">
-          {tab === 'ratings' && (
-            myRatings.length === 0
-              ? <EmptyState title="لا توجد تقييمات بعد" />
-              : myRatings.map(r => (
-                <Card key={r.id}>
-                  <div className="flex items-center justify-between gap-3">
-                    <Link to={`/places/${r.placeId}`} className="font-bold text-ink hover:text-brand-700">{r.placeName}</Link>
-                    <span className="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-900">{r.score.toFixed(1)}/10</span>
-                  </div>
-                  <p className="mt-1 text-xs text-muted">{r.date}</p>
-                  <p className="mt-2 leading-relaxed">{r.text}</p>
-                </Card>
-              ))
-          )}
-
-          {tab === 'replies' && (
-            myReplies.length === 0
-              ? <EmptyState title="لا توجد ردود بعد" />
-              : myReplies.map(r => (
-                <Card key={r.id}>
-                  <div className="flex items-center justify-between gap-3">
-                    <Link to={`/places/${r.placeId}`} className="font-bold text-ink hover:text-brand-700">{r.placeName}</Link>
-                    <span className="text-xs text-muted">{r.date}</span>
-                  </div>
-                  <p className="mt-2 leading-relaxed">{r.text}</p>
-                </Card>
-              ))
-          )}
-        </div>
-      </section>
-
-      <section aria-labelledby="favorites-title" className="space-y-3">
-        <h2 id="favorites-title" className="flex items-center gap-2 text-xl font-bold">
-          <Heart size={20} aria-hidden="true" className="text-brand-700" /> أماكني المفضلة
-        </h2>
-        <div className="grid gap-3 md:grid-cols-2">
-          {favorites.map(f => (
-            <Link key={f.placeId} to={`/places/${f.placeId}`} className="flex items-center justify-between gap-3 rounded-2xl border border-brand-100 bg-white p-4 shadow-sm hover:border-brand-400">
-              <div className="min-w-0">
-                <p className="font-bold">{f.name}</p>
-                <p className="text-sm text-muted">{f.meta}</p>
-              </div>
-              <span className="shrink-0 text-sm font-bold text-brand-900">{f.rating}</span>
-            </Link>
-          ))}
-        </div>
-      </section>
-
-      <section aria-labelledby="suggestions-title" className="space-y-3">
-        <h2 id="suggestions-title" className="text-xl font-bold">اقتراحاتي</h2>
-        <div className="space-y-3">
-          {mySuggestions.map(s => (
-            <Card key={s.id} className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="font-bold">{s.name}</p>
-                <p className="text-sm text-muted">{s.meta}</p>
-              </div>
-              <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${suggestionStyles[s.status].className}`}>
-                {suggestionStyles[s.status].label}
-              </span>
-            </Card>
-          ))}
-        </div>
-        <LinkButton to="/add-place" variant="secondary" full>اقترح مكاناً جديداً</LinkButton>
-      </section>
-
-      <section aria-labelledby="settings-title" className="space-y-3">
-        <h2 id="settings-title" className="text-xl font-bold">الإعدادات</h2>
-        <ul className="divide-y divide-brand-100 overflow-hidden rounded-2xl border border-brand-100 bg-white">
-          {settingsRows.map(row => (
-            <li key={row}>
-              <Button variant="ghost" full disabled className="justify-between rounded-none px-4 py-4 text-start">
-                <span>{row}</span>
-                <span className="flex items-center gap-2 text-xs font-semibold text-muted">
-                  قريباً <ChevronLeft size={18} aria-hidden="true" />
-                </span>
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </section>
+        </section>
+        <Card>
+          <h2 className="mb-3 text-lg font-bold">تقييماتي</h2>
+          {reviews.length === 0 ? <EmptyState title="لا توجد تقييمات بعد" /> : <div className="space-y-3">{reviews.map(review => (
+            <article key={review.id} className="rounded-xl border border-brand-100 p-4">
+              <div className="flex items-center justify-between gap-3"><Link to={`/places/${review.place_id}`} className="font-bold text-ink">{review.places?.[0]?.name ?? 'مكان'}</Link><span className="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-900">{review.rating}/5</span></div>
+              <p className="mt-2 text-sm leading-relaxed">{review.content || 'بدون تعليق نصي'}</p>
+              <p className="mt-2 text-xs text-muted">{review.is_hidden ? statusLabels.pending : statusLabels.approved} · {new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(review.created_at))}</p>
+              <button type="button" disabled={busyDeleteId === review.id} onClick={() => void removeReview(review.id)} className="mt-3 rounded-xl border border-red-700 px-4 py-2 text-sm font-bold text-red-700 disabled:opacity-50">{busyDeleteId === review.id ? 'جارٍ الحذف…' : 'حذف التقييم'}</button>
+            </article>
+          ))}</div>}
+        </Card>
+        <Card>
+          <h2 className="mb-3 text-lg font-bold">اقتراحاتي</h2>
+          {suggestions.length === 0 ? <p className="text-sm text-muted">لا توجد اقتراحات بعد.</p> : <div className="space-y-3">{suggestions.map(suggestion => (
+            <div key={suggestion.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 p-4"><div><p className="font-bold">{suggestion.name}</p><p className="text-sm text-muted">{suggestion.location_details} · {suggestion.building}</p><span className="mt-2 inline-block rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{statusLabels[suggestion.status] ?? suggestion.status}</span></div><div className="flex gap-2"><Link to={`/edit-place/${suggestion.id}`} className="inline-flex min-h-10 items-center justify-center rounded-xl border-2 border-brand-700 px-3 text-sm font-bold text-brand-900">تعديل الاقتراح</Link><button type="button" disabled={busyDeleteId === suggestion.id} onClick={() => void removePlace(suggestion.id)} className="shrink-0 rounded-xl border border-red-700 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50">{busyDeleteId === suggestion.id ? 'جارٍ الحذف…' : 'حذف المكان'}</button></div></div>
+          ))}</div>}
+          <LinkButton to="/add-place" variant="secondary" full>اقترح مكاناً جديداً</LinkButton>
+        </Card>
+        <Card>
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold"><Heart size={20} aria-hidden="true" className="text-brand-700" /> أماكني المفضلة</h2>
+          {favorites.length === 0 ? <p className="text-sm text-muted">لا توجد أماكن مفضلة بعد.</p> : <div className="space-y-2">{favorites.map(favorite => <Link key={favorite.place_id} to={`/places/${favorite.place_id}`} className="block rounded-xl border border-brand-100 p-4 hover:border-brand-400"><p className="font-bold">{favorite.places?.[0]?.name ?? 'مكان'}</p><p className="text-sm text-muted">{favorite.places?.[0]?.place_categories?.[0]?.name} · {favorite.places?.[0]?.building}</p></Link>)}</div>}
+        </Card>
+      </>}
     </div>
   )
 }

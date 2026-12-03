@@ -1,8 +1,108 @@
-import { useState } from 'react'
-import { Card, PageHeader } from '../ui'
+import { useEffect, useState } from 'react'
+import { Card, LinkButton, PageHeader } from '../ui'
+import { getSupabase } from '../lib/supabase'
+import { firebaseAuth } from '../lib/firebase'
+import { ensureFirebaseProfileId } from '../lib/auth'
 
-type PlaceRequest={id:number;name:string;category:string;branch:string;building:string;status:'Pending'|'Approved'|'Rejected'|'Needs Revision'}
-type Flagged={id:number;author:string;text:string;reason:string;status:'Pending'|'Reviewed'}
-const requests:PlaceRequest[]=[{id:1,name:'مقهى النسيم',category:'مقهى',branch:'الزاهر',building:'الساحة المجاورة للمبنى 3',status:'Pending'},{id:2,name:'مطعم خفيف',category:'مطعم',branch:'العبادية',building:'مبنى الطالبات',status:'Pending'}]
-const flags:Flagged[]=[{id:1,author:'مستخدم تجريبي',text:'نص تعليق تم الإبلاغ عنه لمراجعته.',reason:'محتوى مسيء',status:'Pending'},{id:2,author:'طالبة',text:'تجربة الخدمة لم تكن جيدة.',reason:'معلومات مضللة (بلاغ تجريبي)',status:'Pending'}]
-export default function AdminPage(){const [places,setPlaces]=useState(requests);const [reports,setReports]=useState(flags);return <div className="space-y-5"><PageHeader title="لوحة الإدارة" subtitle="واجهة تجريبية لمراجعة الأماكن والبلاغات"/><Card><h2 className="text-lg font-bold">طلبات إضافة الأماكن</h2><p className="mt-1 text-sm text-muted">لا تظهر الأماكن للعامة حتى اعتمادها.</p><div className="mt-4 space-y-3">{places.map(p=><div key={p.id} className="rounded-xl border border-brand-100 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-bold">{p.name}</h3><span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{p.status==='Pending'?'قيد المراجعة':p.status==='Approved'?'معتمد':'مرفوض'}</span></div><p className="mt-2 text-sm text-muted">{p.category} · {p.branch} · {p.building}</p>{p.status==='Pending'&&<div className="mt-3 flex flex-wrap gap-2"><button onClick={()=>setPlaces(prev=>prev.map(x=>x.id===p.id?{...x,status:'Approved'}:x))} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white">اعتماد</button><button onClick={()=>setPlaces(prev=>prev.map(x=>x.id===p.id?{...x,status:'Needs Revision'}:x))} className="rounded-xl border px-4 py-2 text-sm font-bold">طلب تعديل</button><button onClick={()=>setPlaces(prev=>prev.map(x=>x.id===p.id?{...x,status:'Rejected'}:x))} className="rounded-xl bg-red-50 px-4 py-2 text-sm font-bold text-red-700">رفض</button></div>}</div>)}</div></Card><Card><h2 className="text-lg font-bold">بلاغات المحتوى</h2><p className="mt-1 text-sm text-muted">نماذج تجريبية؛ المراجعة الفعلية تتطلب Backend.</p><div className="mt-4 space-y-3">{reports.map(r=><div key={r.id} className="rounded-xl border border-brand-100 p-4"><div className="flex items-center justify-between gap-2"><p className="font-bold">بلاغ: {r.reason}</p><span className="text-xs text-muted">{r.status==='Pending'?'بانتظار المراجعة':'تمت المراجعة'}</span></div><p className="mt-2 text-sm text-muted">{r.author}</p><p className="mt-2">{r.text}</p>{r.status==='Pending'&&<div className="mt-3 flex gap-2"><button onClick={()=>setReports(prev=>prev.map(x=>x.id===r.id?{...x,status:'Reviewed'}:x))} className="rounded-xl bg-brand-900 px-4 py-2 text-sm font-bold text-white">تمت المراجعة</button><button onClick={()=>setReports(prev=>prev.filter(x=>x.id!==r.id))} className="rounded-xl border px-4 py-2 text-sm font-bold">رفض البلاغ</button></div>}</div>)}</div></Card><Card><h2 className="font-bold">تنبيه تقني</h2><p className="mt-2 text-sm leading-relaxed text-muted">هذه لوحة واجهة تجريبية فقط. اعتماد الأماكن وإخفاء التعليقات وتسجيل الإجراءات يحتاج صلاحيات وخدمات Backend وقاعدة بيانات. لا تعتمد هذه الأزرار بيانات حقيقية حاليًا.</p></Card></div>}
+type Relation<T> = T | T[] | null
+type Suggestion = {
+  id: string
+  name: string
+  description: string | null
+  building: string | null
+  floor: string | null
+  location_details: string | null
+  directions: string | null
+  category: Relation<{ name: string }>
+}
+type Review = { id: string; place_id: string; rating: number; content: string; places: Relation<{ name: string }> }
+type Report = { id: string; reason: string; details: string | null; review_id: string | null; reply_id: string | null; created_at: string }
+
+function relationName(value: Relation<{ name: string }>) {
+  return (Array.isArray(value) ? value[0] : value)?.name ?? 'غير مصنف'
+}
+
+export default function AdminPage() {
+  const [isAdmin, setIsAdmin] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([])
+  const [reviews, setReviews] = useState<Review[]>([])
+  const [reports, setReports] = useState<Report[]>([])
+  const [error, setError] = useState('')
+  const [busyId, setBusyId] = useState('')
+
+  async function load() {
+    const client = getSupabase()
+    await firebaseAuth.authStateReady()
+    const currentUser = firebaseAuth.currentUser
+    if (!currentUser?.emailVerified) return
+    await ensureFirebaseProfileId(currentUser)
+    const { data: isAdminUser, error: adminError } = await client.rpc('is_admin')
+    if (adminError) throw adminError
+    if (!isAdminUser) return
+    setIsAdmin(true)
+    const [placeResult, reviewResult, reportResult] = await Promise.all([
+      client.from('places').select('id,name,description,building,floor,location_details,directions,category:place_categories(name)').eq('status', 'pending').eq('is_hidden', false).order('created_at'),
+      client.from('reviews').select('id,place_id,rating,content,places(name)').eq('is_hidden', false).order('created_at', { ascending: false }).limit(50),
+      client.from('reports').select('id,reason,details,review_id,reply_id,created_at').eq('status', 'pending').order('created_at', { ascending: false }),
+    ])
+    if (placeResult.error) throw placeResult.error
+    if (reviewResult.error) throw reviewResult.error
+    if (reportResult.error) throw reportResult.error
+    setSuggestions((placeResult.data ?? []) as Suggestion[])
+    setReviews((reviewResult.data ?? []) as Review[])
+    setReports((reportResult.data ?? []) as Report[])
+  }
+
+  useEffect(() => {
+    let active = true
+    load().catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'تعذر تحميل لوحة الإدارة.') }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [])
+
+  async function moderatePlace(place: Suggestion, approve: boolean) {
+    setBusyId(place.id)
+    setError('')
+    try {
+      const client = getSupabase()
+      const { error: updateError } = await client.from('places').update({
+        status: approve ? 'approved' : 'rejected',
+        approved_by: approve ? await ensureFirebaseProfileId(firebaseAuth.currentUser) : null,
+        approved_at: approve ? new Date().toISOString() : null,
+      }).eq('id', place.id)
+      if (updateError) throw updateError
+      await load()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'تعذر تحديث المكان.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  async function hideReview(review: Review) {
+    setBusyId(review.id)
+    setError('')
+    try {
+      const { error: updateError } = await getSupabase().from('reviews').update({
+        is_hidden: true,
+        hidden_reason: 'إخفاء بواسطة المشرف',
+      }).eq('id', review.id)
+      if (updateError) throw updateError
+      await load()
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'تعذر تحديث التقييم.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  return <div className="space-y-5">
+    <PageHeader title="لوحة الإدارة" subtitle="مراجعة اقتراحات الأماكن والتقييمات والبلاغات" />
+    {loading ? <p className="text-sm text-muted">جارٍ تحميل لوحة الإدارة…</p> : error ? <Card><p role="alert" className="text-sm text-red-700">{error}</p></Card> : !isAdmin ? <Card className="space-y-3"><p className="font-bold">هذه الصفحة مخصصة للأونر والمشرفين.</p><p className="text-sm text-muted">سجّل الدخول بحساب مشرف يحمل صلاحية admin في جدول profiles. بعد ذلك افتح القائمة واختر لوحة الإدارة لمراجعة الاقتراحات.</p><LinkButton to="/login">تسجيل الدخول</LinkButton></Card> : <>
+      {error && <Card><p role="alert" className="text-sm text-red-700">{error}</p></Card>}
+      <Card><h2 className="text-lg font-bold">اقتراحات الأماكن ({suggestions.length})</h2>{suggestions.length === 0 ? <p className="mt-3 text-sm text-muted">لا توجد اقتراحات معلّقة.</p> : <div className="mt-3 space-y-3">{suggestions.map(item => <article key={item.id} className="rounded-xl border border-brand-100 p-4"><h3 className="font-bold">{item.name}</h3><p className="mt-1 text-sm text-muted">{relationName(item.category)} · {item.location_details} · {[item.building, item.floor].filter(Boolean).join('، ')}</p><p className="mt-2 text-sm">{item.description}</p><p className="mt-2 text-sm">{item.directions}</p><div className="mt-3 flex gap-2"><button disabled={busyId === item.id} onClick={() => moderatePlace(item, true)} className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">اعتماد ونشر</button><button disabled={busyId === item.id} onClick={() => moderatePlace(item, false)} className="rounded-xl border px-4 py-2 text-sm font-bold disabled:opacity-50">رفض</button></div></article>)}</div>}</Card>
+      <Card><h2 className="text-lg font-bold">أحدث التقييمات ({reviews.length})</h2>{reviews.length === 0 ? <p className="mt-3 text-sm text-muted">لا توجد تقييمات حتى الآن.</p> : <div className="mt-3 space-y-3">{reviews.map(item => { const place = Array.isArray(item.places) ? item.places[0] : item.places; return <article key={item.id} className="rounded-xl border border-brand-100 p-4"><h3 className="font-bold">{place?.name ?? 'مكان'} · {item.rating}/5</h3><p className="mt-2 text-sm">{item.content}</p><div className="mt-3 flex gap-2"><button disabled={busyId === item.id} onClick={() => hideReview(item)} className="rounded-xl border px-4 py-2 text-sm font-bold disabled:opacity-50">إخفاء التقييم</button></div></article> })}</div>}</Card>
+      <Card><h2 className="text-lg font-bold">البلاغات ({reports.length})</h2>{reports.length === 0 ? <p className="mt-3 text-sm text-muted">لا توجد بلاغات.</p> : <div className="mt-3 space-y-2">{reports.map(report => <div key={report.id} className="rounded-xl border border-brand-100 p-4"><p className="font-semibold">{report.details || report.reason}</p><p className="mt-1 text-xs text-muted">{report.review_id ? 'تقييم' : report.reply_id ? 'رد' : 'مكان'} · {new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(report.created_at))}</p></div>)}</div>}</Card>
+    </>}
+  </div>
+}

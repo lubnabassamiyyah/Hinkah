@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { BRANCHES, CATEGORIES, places } from '../data/places'
+import { BRANCHES, CATEGORIES } from '../data/places'
 import { matchesQuery } from '../lib/search'
 import { publicRating } from '../lib/rating'
 import { Button, Chip, EmptyState, PageHeader, PlaceCard, SearchField } from '../ui'
+import { usePlaces } from '../lib/usePlaces'
 
 const ALL = 'all'
 
@@ -35,6 +36,7 @@ function FilterGroup({ label, options, value, onChange }: { label: string; optio
 
 export default function ExplorePage() {
   const [params, setParams] = useSearchParams()
+  const { places, loading, error } = usePlaces()
   const q = params.get('q') ?? ''
   const branch = params.get('branch') ?? ALL
   const category = params.get('category') ?? ALL
@@ -63,7 +65,8 @@ export default function ExplorePage() {
       )
   }, [q, branch, category, minRating, sort])
 
-  const branchOptions: Option[] = [{ value: ALL, label: 'الكل' }, ...BRANCHES.map(b => ({ value: b, label: b }))]
+  const availableBranches = Array.from(new Set([...BRANCHES, ...places.map(place => place.branch)]))
+  const branchOptions: Option[] = [{ value: ALL, label: 'الكل' }, ...availableBranches.map(branch => ({ value: branch, label: branch }))]
   const categoryOptions: Option[] = [{ value: ALL, label: 'الكل' }, ...CATEGORIES.map(c => ({ value: c, label: c }))]
 
   return (
@@ -84,14 +87,14 @@ export default function ExplorePage() {
         </aside>
 
         <section aria-live="polite" className="space-y-4">
-          <p className="text-sm text-muted">{results.length} نتيجة</p>
-          {results.length === 0 ? (
+          {loading ? <p className="text-sm text-muted">جارٍ تحميل الأماكن…</p> : error ? <EmptyState title="تعذر تحميل الأماكن" description={error} /> : <p className="text-sm text-muted">{results.length} نتيجة</p>}
+          {!loading && !error && results.length === 0 ? (
             <EmptyState title="لم نعثر على نتائج" description="جرّب إزالة بعض عوامل التصفية أو تغيير كلمة البحث." />
-          ) : (
+          ) : !loading && !error ? (
             <div className="grid gap-3 sm:grid-cols-2">
               {results.map(p => <PlaceCard key={p.id} place={p} />)}
             </div>
-          )}
+          ) : null}
         </section>
       </div>
     </div>

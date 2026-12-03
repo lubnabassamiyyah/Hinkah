@@ -12,9 +12,9 @@ export function formatRating(value: number | null): string {
 export type RatingTone = 'excellent' | 'good' | 'average' | 'poor'
 
 export function ratingTone(value: number): RatingTone {
-  if (value >= 8) return 'excellent'
-  if (value >= 6.5) return 'good'
-  if (value >= 5) return 'average'
+  if (value >= 4) return 'excellent'
+  if (value >= 3.25) return 'good'
+  if (value >= 2.5) return 'average'
   return 'poor'
 }
 

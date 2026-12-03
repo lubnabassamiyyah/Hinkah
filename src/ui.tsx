@@ -1,6 +1,6 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Star } from 'lucide-react'
 import type { Place } from './data/places'
 import { formatRating, publicRating, ratingTone, toneClasses } from './lib/rating'
 
@@ -58,8 +58,8 @@ export function RatingBadge({ value, count }: { value: number | null; count: num
     return <span className="rounded-full bg-amber-50 px-3 py-1 text-sm font-semibold text-amber-800">بانتظار تقييمات كافية</span>
   }
   return (
-    <span className={cx('rounded-full px-3 py-1 text-sm font-bold', toneClasses[ratingTone(shown)])} aria-label={`التقييم ${formatRating(shown)} من 10`}>
-      {formatRating(shown)}/10
+    <span className={cx('rounded-full px-3 py-1 text-sm font-bold', toneClasses[ratingTone(shown)])} aria-label={`التقييم ${formatRating(shown)} من 5`}>
+      {formatRating(shown)}/5
     </span>
   )
 }
@@ -70,14 +70,18 @@ export function PlaceCard({ place }: { place: Place }) {
       to={`/places/${place.id}`}
       className="block rounded-2xl border border-brand-100 bg-white p-4 shadow-sm transition hover:border-brand-400 hover:shadow-md"
     >
-      <div className="flex items-start justify-between gap-3">
-        <RatingBadge value={place.avgRating} count={place.ratingCount} />
-        <div className="min-w-0 text-end">
+      {place.imageUrl && <img src={place.imageUrl} alt="" loading="lazy" className="mb-3 h-40 w-full rounded-xl object-cover" />}
+      <div className="flex items-start gap-3">
+        <div className="flex shrink-0 flex-col items-start gap-2">
+          <RatingBadge value={place.avgRating} count={place.ratingCount} />
+          <div className="flex size-[60px] items-center justify-center rounded-xl bg-brand-200 text-brand-600"><Star size={25} fill="currentColor" aria-hidden="true" /></div>
+        </div>
+        <div className="min-w-0 flex-1 text-end">
           <h3 className="text-lg font-bold text-ink">{place.name}</h3>
-          <p className="text-sm text-muted">{place.category} • {place.branch}</p>
+          <p className="mt-2 text-sm text-muted">{place.ratingCount ? `${place.ratingCount} تقييم` : 'بانتظار تقييمات المجتمع'}</p>
+          <p className="mt-2 text-sm text-muted">{place.category} • {place.branch} • {place.building}</p>
         </div>
       </div>
-      <p className="mt-3 text-sm text-muted">{place.building}</p>
     </Link>
   )
 }

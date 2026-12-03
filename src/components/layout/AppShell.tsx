@@ -1,22 +1,45 @@
 import { NavLink, Link, Outlet } from 'react-router-dom'
-import { Compass, Home, Plus, Star, User, Contrast } from 'lucide-react'
+import { Compass, Home, Star, User, Contrast, Menu, X, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { getSupabase } from '../../lib/supabase'
+import { firebaseAuth } from '../../lib/firebase'
+import { onAuthStateChanged } from 'firebase/auth'
+import { ensureFirebaseProfileId } from '../../lib/auth'
 
 const navItems = [
   { to: '/', label: 'الرئيسية', icon: Home, end: true },
   { to: '/explore', label: 'استكشاف', icon: Compass, end: false },
   { to: '/rate', label: 'قيّم مكاناً', icon: Star, end: false },
-  { to: '/add-place', label: 'إضافة مكان', icon: Plus, end: false },
   { to: '/account', label: 'حسابي', icon: User, end: false },
 ]
 
 export default function AppShell() {
   const [highContrast, setHighContrast] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false)
 
   useEffect(() => {
     const saved = window.localStorage.getItem('hinkah-high-contrast') === 'true'
     setHighContrast(saved)
     document.documentElement.classList.toggle('high-contrast', saved)
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    const unsubscribe = onAuthStateChanged(firebaseAuth, async user => {
+      if (!user?.emailVerified) {
+        if (active) setIsAdmin(false)
+        return
+      }
+      try {
+        await ensureFirebaseProfileId(user)
+        const { data: admin } = await getSupabase().rpc('is_admin')
+        if (active) setIsAdmin(admin === true)
+      } catch {
+        if (active) setIsAdmin(false)
+      }
+    })
+    return () => { active = false; unsubscribe() }
   }, [])
 
   function toggleContrast() {
@@ -30,10 +53,26 @@ export default function AppShell() {
 
   return (
     <div className="min-h-screen overflow-x-hidden">
-      <header className="sticky top-0 z-20 border-b border-brand-100 bg-white/90 backdrop-blur">
-        <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between px-4">
-          <Link to="/" className="text-2xl font-extrabold text-brand-900" aria-label="حنكة - الرئيسية">حنكة</Link>
-          <div className="flex items-center gap-2"><button type="button" onClick={toggleContrast} aria-pressed={highContrast} className="flex min-h-11 items-center gap-2 rounded-xl border border-brand-100 px-3 text-sm font-semibold text-brand-700 hover:bg-brand-50" title="تبديل التباين العالي"><Contrast size={18} aria-hidden="true" /><span className="hidden sm:inline">{highContrast ? 'التباين العادي' : 'تباين أعلى'}</span></button><Link to="/login" className="text-sm font-semibold text-brand-600">تسجيل الدخول</Link></div>
+      <header className="sticky top-0 z-20 bg-brand-50/90 px-4 pt-3 backdrop-blur">
+        <div className="relative mx-auto flex h-[60px] w-full max-w-5xl items-center justify-between rounded-[18px] border border-brand-100 bg-white px-3">
+          <div className="flex items-center gap-2">
+            <button type="button" aria-label={menuOpen ? 'إغلاق القائمة' : 'فتح القائمة'} aria-expanded={menuOpen} onClick={() => setMenuOpen(value => !value)} className="flex size-11 items-center justify-center rounded-xl text-brand-700 hover:bg-brand-50">
+              {menuOpen ? <X size={22} aria-hidden="true" /> : <Menu size={22} aria-hidden="true" />}
+            </button>
+            <Link to="/account#favorites" aria-label="فتح المفضلة" className="flex size-11 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-brand-900">
+              <Star size={17} fill="currentColor" aria-hidden="true" />
+            </Link>
+          </div>
+          <Link to="/" className="text-[26px] font-extrabold leading-none text-brand-900" aria-label="حنكة - الرئيسية">حنكة</Link>
+          {menuOpen && <div className="absolute left-0 top-[66px] z-30 w-64 rounded-2xl border border-brand-100 bg-white p-2 shadow-xl" role="menu" aria-label="القائمة">
+            <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/add-place" className="block rounded-xl px-4 py-3 font-semibold hover:bg-brand-50">اقترح مكانًا جديدًا</Link>
+            <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/login" className="block rounded-xl px-4 py-3 font-semibold hover:bg-brand-50">تسجيل الدخول</Link>
+            <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/register" className="block rounded-xl px-4 py-3 font-semibold hover:bg-brand-50">إنشاء حساب</Link>
+            {isAdmin && <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/admin" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold hover:bg-brand-50"><ShieldCheck size={18} aria-hidden="true" />لوحة المشرفة · مراجعة الأماكن</Link>}
+            <button role="menuitem" type="button" onClick={toggleContrast} aria-pressed={highContrast} className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-right font-semibold hover:bg-brand-50">
+              <Contrast size={18} aria-hidden="true" /> {highContrast ? 'التباين العادي' : 'تباين أعلى'}
+            </button>
+          </div>}
         </div>
       </header>
 
@@ -41,8 +80,8 @@ export default function AppShell() {
         <Outlet />
       </main>
 
-      <nav aria-label="التنقل الرئيسي" className="fixed inset-x-0 bottom-0 z-20 border-t border-brand-100 bg-white">
-        <ul className="mx-auto grid max-w-5xl grid-cols-5 px-1 py-2 sm:px-2">
+      <nav aria-label="التنقل الرئيسي" className="fixed inset-x-0 bottom-0 z-20 px-4 pb-3">
+        <ul className="mx-auto grid h-[58px] max-w-5xl grid-cols-4 items-center rounded-[18px] border border-brand-100 bg-white px-1 py-2 shadow-sm sm:px-2">
           {navItems.map(({ to, label, icon: Icon, end }) => (
             <li key={to} className="min-w-0">
               <NavLink

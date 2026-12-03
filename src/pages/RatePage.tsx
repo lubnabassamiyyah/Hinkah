@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { TAG_OPTIONS, getPlace, places } from '../data/places'
+import { TAG_OPTIONS } from '../data/places'
 import { Button, Card, Chip, LinkButton, PageHeader } from '../ui'
+import { usePlaces } from '../lib/usePlaces'
+import { submitReview } from '../lib/database'
+import { useAdaptiveUx } from '../lib/useAdaptiveUx'
 
 const MAX_TEXT = 500
 const MAX_IMAGES = 4
@@ -10,7 +13,9 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 export default function RatePage() {
   const [params] = useSearchParams()
-  const place = getPlace(params.get('place') ?? '')
+  const { places, loading, error: placesError } = usePlaces()
+  const place = places.find(item => item.id === (params.get('place') ?? ''))
+  const adaptive = useAdaptiveUx('review')
 
   const [overall, setOverall] = useState<number | null>(null)
   const [tags, setTags] = useState<string[]>([])
@@ -20,10 +25,14 @@ export default function RatePage() {
   const [submitted, setSubmitted] = useState(false)
   const [images, setImages] = useState<File[]>([])
   const [imageError, setImageError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [serverError, setServerError] = useState('')
   const previews = useMemo(() => images.map(file => ({ file, url: URL.createObjectURL(file) })), [images])
   useEffect(() => () => previews.forEach(p => URL.revokeObjectURL(p.url)), [images])
 
   if (!place) {
+    if (loading) return <p className="text-sm text-muted">جارٍ تحميل الأماكن…</p>
+    if (placesError) return <Card><p role="alert" className="text-sm text-red-700">تعذر تحميل الأماكن: {placesError}</p></Card>
     return (
       <div className="space-y-5">
         <PageHeader title="قيّم مكاناً" subtitle="اختر المكان الذي تريد تقييمه" />
@@ -52,7 +61,7 @@ export default function RatePage() {
       <div className="space-y-5">
         <PageHeader title="شكراً لمشاركتك" />
         <Card className="space-y-4 text-center">
-          <p className="leading-relaxed">تم استلام تقييمك لـ{place.name}، وسيظهر بعد مراجعته وفق إرشادات حنكة.</p>
+          <p className="leading-relaxed">تم نشر تقييمك لـ{place.name}. شكرًا لمشاركة تجربتك مع مجتمع حنكة.</p>
           <div className="flex flex-col gap-3 sm:flex-row">
             <LinkButton to={`/places/${place.id}`} full>العودة إلى المكان</LinkButton>
             <LinkButton to="/" variant="secondary" full>الرئيسية</LinkButton>
@@ -62,17 +71,32 @@ export default function RatePage() {
     )
   }
 
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const next: Record<string, string> = {}
-    if (overall === null) next.overall = 'اختر تقييماً عاماً من 1 إلى 10'
+    if (overall === null) next.overall = 'اختر تقييماً عاماً من 1 إلى 5'
     if (text.length > MAX_TEXT) next.text = `الحد الأقصى ${MAX_TEXT} حرف`
     if (images.some(file => file.size > MAX_IMAGE_BYTES)) next.images = 'حجم كل صورة يجب ألا يتجاوز 5 ميجابايت'
     if (imageError) next.images = imageError
     if (!agree) next.agree = 'يجب الموافقة على إرشادات المجتمع قبل الإرسال'
     setErrors(next)
-    // TODO(firebase): حفظ التقييم في Firestore بعد ربط المصادقة
-    if (Object.keys(next).length === 0) setSubmitted(true)
+    if (Object.keys(next).length > 0) {
+      adaptive.recordValidationErrors(Object.keys(next))
+      return
+    }
+    setBusy(true)
+    setServerError('')
+    try {
+      await submitReview({ placeId: place!.id, overall: overall!, tags, body: text })
+      adaptive.resetAdaptiveMode()
+      setSubmitted(true)
+    } catch (reason) {
+      adaptive.recordValidationErrors(['review-submit'])
+      const message = reason instanceof Error ? reason.message : 'تعذر حفظ التقييم.'
+      setServerError(message.includes('duplicate key') ? 'سبق أن أرسلت تقييماً لهذا المكان.' : message)
+    } finally {
+      setBusy(false)
+    }
   }
 
   function toggleTag(tag: string) {
@@ -83,14 +107,15 @@ export default function RatePage() {
     <div className="space-y-5">
       <PageHeader title="قيّم المكان" subtitle={`${place.name} • ${place.branch}`} backTo={`/places/${place.id}`} />
 
-      <form onSubmit={onSubmit} noValidate className="space-y-5">
+      <form ref={adaptive.formRef} onFocusCapture={adaptive.onFocusCapture} onBlurCapture={adaptive.onBlurCapture} onSubmit={onSubmit} noValidate className="space-y-5" data-adaptive={adaptive.adaptiveMode || undefined}>
+        {adaptive.adaptiveMode && <p aria-hidden="true" className="rounded-xl border border-brand-400 bg-brand-50 p-3 text-sm font-semibold text-brand-900">بسّطنا النموذج وأخفينا خيارات إضافية لتسهيل إكمال التقييم. يمكنك إظهارها أدناه.</p>}
         <Card>
           <fieldset>
             <legend className="font-bold">التقييم العام (إلزامي)</legend>
-            <p className="mt-1 text-sm text-muted">اختر درجة من 1 إلى 10</p>
+            <p className="mt-1 text-sm text-muted">اختر درجة من 1 إلى 5</p>
             <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-10">
-              {Array.from({ length: 10 }, (_, i) => i + 1).map(n => (
-                <Chip key={n} active={overall === n} onClick={() => setOverall(n)} className="justify-center px-0" aria-label={`${n} من 10`}>
+              {Array.from({ length: 5 }, (_, i) => i + 1).map(n => (
+                <Chip key={n} active={overall === n} onClick={() => setOverall(n)} className="justify-center px-0" aria-label={`${n} من 5`} data-friction-field="overall-rating">
                   {n}
                 </Chip>
               ))}
@@ -99,12 +124,15 @@ export default function RatePage() {
           </fieldset>
         </Card>
 
+        <details open={!adaptive.adaptiveMode} className="space-y-3 rounded-2xl">
+          <summary className="cursor-pointer rounded-xl border border-brand-100 bg-white p-4 font-bold focus-visible:outline">{adaptive.adaptiveMode ? 'إظهار الخيارات الاختيارية' : 'خيارات إضافية (اختيارية)'}</summary>
+          <div className="space-y-5">
         <Card>
           <fieldset>
             <legend className="font-bold">ما الذي يصف تجربتك؟ (اختياري)</legend>
             <div className="mt-3 flex flex-wrap gap-2">
               {TAG_OPTIONS.map(t => (
-                <Chip key={t} active={tags.includes(t)} onClick={() => toggleTag(t)}>{t}</Chip>
+                <Chip key={t} active={tags.includes(t)} onClick={() => toggleTag(t)} data-friction-field="review-tags">{t}</Chip>
               ))}
             </div>
           </fieldset>
@@ -114,6 +142,7 @@ export default function RatePage() {
           <label htmlFor="review-text" className="block font-bold">تفاصيل تجربتك (اختياري)</label>
           <textarea
             id="review-text"
+            data-friction-field="review-text"
             rows={5}
             value={text}
             onChange={e => setText(e.target.value)}
@@ -133,7 +162,7 @@ export default function RatePage() {
 
         <Card className="space-y-3">
           <label htmlFor="review-images" className="block font-bold">صور تجربتك (اختياري)</label>
-          <p className="text-sm text-muted">أضيفي حتى 4 صور، JPG أو PNG أو WEBP، بحد 5 ميجابايت للصورة.</p>
+          <p className="text-sm text-muted">يمكن إضافة 4 صور كحد أقصى، بصيغة JPG أو PNG أو WEBP، وبحجم لا يتجاوز 5 ميجابايت للصورة.</p>
           <input
             id="review-images"
             type="file"
@@ -157,11 +186,14 @@ export default function RatePage() {
             </div>)}
           </div>}
         </Card>
+          </div>
+        </details>
 
         <Card>
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm leading-relaxed">
             <input
               type="checkbox"
+              data-friction-field="community-guidelines"
               checked={agree}
               onChange={e => setAgree(e.target.checked)}
               className="mt-1 size-5 accent-brand-900"
@@ -172,8 +204,9 @@ export default function RatePage() {
         </Card>
 
         {errors.images && <p role="alert" className="text-sm font-semibold text-red-700">{errors.images}</p>}
-        <p className="text-sm text-muted">لن يظهر تقييمك إلا بعد مراجعته. الصور المرفقة حالياً معاينة محلية ولن تُرفع إلى خادم قبل ربط التخزين.</p>
-        <Button type="submit" full>إرسال التقييم</Button>
+        <p className="text-sm text-muted">تظهر التقييمات للأماكن المعتمدة فور الإرسال. الصور معاينة محلية ولن تُرفع إلى الخادم.</p>
+        {serverError && <p role="alert" className="text-sm font-semibold text-red-700">{serverError}</p>}
+        <Button type="submit" full disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'إرسال التقييم'}</Button>
       </form>
     </div>
   )

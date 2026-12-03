@@ -5,8 +5,9 @@ import ExplorePage from './pages/ExplorePage'
 import PlaceDetailsPage from './pages/PlaceDetailsPage'
 import RatePage from './pages/RatePage'
 import AccountPage from './pages/AccountPage'
-import AdminPage from './pages/AdminPage'
 import AddPlacePage from './pages/AddPlacePage'
+import EditPlacePage from './pages/EditPlacePage'
+import AdminPage from './pages/AdminPage'
 import { LoginPage, RegisterPage } from './pages/AuthPages'
 import { EmptyState, LinkButton } from './ui'
 
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="places/:id" element={<PlaceDetailsPage />} />
         <Route path="rate" element={<RatePage />} />
         <Route path="add-place" element={<AddPlacePage />} />
+        <Route path="edit-place/:id" element={<EditPlacePage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="admin" element={<AdminPage />} />
         <Route path="*" element={<NotFound />} />

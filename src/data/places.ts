@@ -1,15 +1,17 @@
 export type Category = 'مقهى' | 'مطعم' | 'خدمات جامعية'
-export type Branch = 'الزاهر' | 'العبادية'
+export type Branch = string
 export type PriceLevel = 1 | 2 | 3
 
 export type Review = {
   id: string
+  own?: boolean
   author: string
   overall: number
   tags: string[]
   text: string
   date: string
   helpful: number
+  replies?: { id: string; author: string; date: string; text: string; likes: number; dislikes: number }[]
 }
 
 export type Place = {
@@ -17,6 +19,7 @@ export type Place = {
   name: string
   category: Category
   branch: Branch
+  imageUrl?: string
   building: string
   access: string
   priceLevel: PriceLevel
@@ -43,7 +46,7 @@ export const TAG_OPTIONS = [
   'خيارات متنوعة',
 ]
 
-// بيانات تجريبية مؤقتة، تُستبدل بـ Firestore في المرحلة التالية
+// بيانات واجهة محلية قديمة للاستخدام داخل العرض فقط؛ البيانات الحية تأتي من Supabase.
 export const places: Place[] = [
   {
     id: 'barnz',
