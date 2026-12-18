@@ -16,7 +16,7 @@ Final project for **HCI 2011 — User Interface Design** (Phases 1–4).
 - **Discover:** search, categories, branch and minimum-rating filters (All, 3+, 4+, 5), place details with location inside campus.
 - **Rate:** overall score 1–5 first; tags, comment and photos are optional.
 - **Suggest a place:** three-step form, moderated before publication.
-- **Use it without an account:** guests can rate and suggest places (Firebase Anonymous Auth). Registering later keeps the guest's contributions. No e-mail verification step.
+- **Use it without an account:** guests rate places with a private per-device guest key (`submit_guest_review`); signing in or registering moves those reviews into the account under its name. No e-mail verification step.
 - **Adaptive UX:** after repeated errors or a 15-second hesitation on a field, the form simplifies itself and contrast is raised once per visit; both are announced to screen readers and reversible.
 - **Accessibility:** right-to-left Arabic layout, high-contrast mode, password show/hide, `aria-live`, `aria-invalid`, `aria-current`.
 - **Post-launch monitoring (live):** task completion, time on task, drop-off screens, rolling SUS, repeated errors, hesitation alerts, feedback sentiment and adaptive-UI activations, streamed from Cloud Firestore.

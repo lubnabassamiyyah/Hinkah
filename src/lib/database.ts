@@ -1,6 +1,6 @@
 import { getSupabase } from './supabase'
 import { currentFirebaseUser } from './firebase'
-import { ensureFirebaseProfileId, sessionUser } from './auth'
+import { ensureFirebaseProfileId, guestKey, markGuestUsed, sessionUser } from './auth'
 import type { Category, Place, Review } from '../data/places'
 
 type Relation<T> = T | T[] | null
@@ -180,7 +180,16 @@ export async function setReviewVote(target: 'review' | 'reply', id: string, vote
 
 export async function submitReview(input: { placeId: string; overall: number; tags: string[]; body: string }) {
   const client = getSupabase()
-  const user = await sessionUser()
+  const user = currentFirebaseUser()
+  if (!user) {
+    // Guest review: stored under this device's private guest key, moved to the account on sign-in.
+    const { error } = await client.rpc('submit_guest_review', {
+      p_guest_key: guestKey(), p_place_id: input.placeId, p_rating: input.overall, p_content: input.body.trim(), p_tags: input.tags,
+    })
+    if (error) throw error
+    markGuestUsed()
+    return
+  }
   const profileId = await ensureFirebaseProfileId(user)
 
   const { error } = await client.from('reviews').insert({

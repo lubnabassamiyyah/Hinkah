@@ -16,7 +16,7 @@ export async function sessionUser(): Promise<User> {
     const credential = await signInAnonymously(firebaseAuth)
     return credential.user
   } catch {
-    throw new Error('تعذر بدء جلسة الزائر. حاول مرة أخرى أو سجّل الدخول.')
+    throw new Error('هذه الخطوة تحتاج تسجيل الدخول. يمكنك تقييم الأماكن بدون حساب.')
   }
 }
 
@@ -48,5 +48,37 @@ export async function claimGuestContributions(code: string): Promise<void> {
     await getSupabase().rpc('claim_guest_contributions', { p_code: code })
   } catch {
     // Signing in must still succeed if the move fails.
+  }
+}
+
+// ——— Device guest key (works without Firebase Anonymous Auth) ———
+const GUEST_KEY = 'hinkah-guest-key'
+const GUEST_USED = 'hinkah-guest-used'
+
+export function guestKey(): string {
+  let key = window.localStorage.getItem(GUEST_KEY)
+  if (!key) {
+    key = window.crypto.randomUUID()
+    window.localStorage.setItem(GUEST_KEY, key)
+  }
+  return key
+}
+
+export function markGuestUsed() {
+  window.localStorage.setItem(GUEST_USED, '1')
+}
+
+/** After sign-in or registration: moves this device's guest reviews into the account. */
+export async function claimDeviceGuest(): Promise<void> {
+  const key = window.localStorage.getItem(GUEST_KEY)
+  if (!key || !window.localStorage.getItem(GUEST_USED)) return
+  try {
+    const { error } = await getSupabase().rpc('claim_guest_key', { p_guest_key: key })
+    if (!error) {
+      window.localStorage.removeItem(GUEST_KEY)
+      window.localStorage.removeItem(GUEST_USED)
+    }
+  } catch {
+    // Signing in must still succeed if the move fails; it is retried next sign-in.
   }
 }
