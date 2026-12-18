@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Button, TextField } from '../ui'
+import { Button, PasswordField, TextField } from '../ui'
 import { authPersistenceReady, firebaseAuth } from '../lib/firebase'
 import { createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth'
 import { ensureFirebaseProfileId } from '../lib/auth'
@@ -157,10 +157,9 @@ function EmailPasswordForm({ mode }: { mode: AuthMode }) {
           value={email}
           onChange={event => setEmail(event.target.value)}
         />
-        <TextField
+        <PasswordField
           label="كلمة المرور"
           name="password"
-          type="password"
           dir="ltr"
           autoComplete={isRegister ? 'new-password' : 'current-password'}
           hint={isRegister ? '8 أحرف على الأقل' : undefined}

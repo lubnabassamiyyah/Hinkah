@@ -32,7 +32,7 @@ export type Place = {
 }
 
 export const CATEGORIES: Category[] = ['مقهى', 'مطعم', 'خدمات جامعية']
-export const BRANCHES: Branch[] = ['الزاهر', 'العبادية']
+export const BRANCHES: Branch[] = ['الزاهر', 'العابدية']
 export const PRICE_LABELS: Record<PriceLevel, string> = { 1: 'منخفض', 2: 'متوسط', 3: 'مرتفع' }
 
 export const TAG_OPTIONS = [
@@ -109,7 +109,7 @@ export const places: Place[] = [
     id: 'yor-meel',
     name: 'يور ميل',
     category: 'مطعم',
-    branch: 'العبادية',
+    branch: 'العابدية',
     building: 'داخل الجامعة',
     access: 'يُحدد الموقع التفصيلي لاحقاً',
     priceLevel: 1,

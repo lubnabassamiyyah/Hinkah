@@ -12,8 +12,9 @@ type Option = { value: string; label: string }
 
 const ratingOptions: Option[] = [
   { value: '0', label: 'الكل' },
-  { value: '6', label: '6 فأكثر' },
-  { value: '8', label: '8 فأكثر' },
+  { value: '3', label: '3 فأكثر' },
+  { value: '4', label: '4 فأكثر' },
+  { value: '5', label: '5 فقط' },
 ]
 
 const sortOptions: Option[] = [

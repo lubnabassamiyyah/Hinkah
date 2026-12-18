@@ -56,9 +56,11 @@ function categoryLabel(name: string | undefined): Category {
 }
 
 function locationParts(row: PlaceRow) {
-  const [branch, ...area] = (row.location_details ?? '').split(' · ')
+  const [rawBranch, ...area] = (row.location_details ?? '').split(' · ')
+  // Older rows used a misspelled branch name; show the correct campus name.
+  const branch = (rawBranch || relationValue(row.campus)?.name || 'الجامعة').replace('العبادية', 'العابدية')
   return {
-    branch: branch || relationValue(row.campus)?.name || 'الجامعة',
+    branch,
     access: row.directions || area.join(' · ') || row.location_details || '',
   }
 }

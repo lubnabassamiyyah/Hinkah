@@ -1,6 +1,7 @@
+import { useState } from 'react'
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronRight, Star } from 'lucide-react'
+import { ChevronRight, Eye, EyeOff, Star } from 'lucide-react'
 import type { Place } from './data/places'
 import { formatRating, publicRating, ratingTone, toneClasses } from './lib/rating'
 
@@ -132,6 +133,38 @@ export function TextField({ label, error, hint, id, ...props }: TextFieldProps) 
       />
       {hint && !error && <p className="text-sm text-muted">{hint}</p>}
       {error && <p id={errorId} role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
+    </div>
+  )
+}
+
+/** Password input with a labelled show/hide control (Phase 4 fix: error prevention). */
+export function PasswordField({ label, hint, id, ...props }: Omit<TextFieldProps, 'type'>) {
+  const [visible, setVisible] = useState(false)
+  const fieldId = id ?? props.name ?? label
+  const hintId = `${fieldId}-hint`
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor={fieldId} className="block text-sm font-bold text-ink">{label}</label>
+      <div className="relative">
+        <input
+          id={fieldId}
+          type={visible ? 'text' : 'password'}
+          aria-describedby={hint ? hintId : undefined}
+          className="min-h-11 w-full rounded-xl border border-brand-100 bg-white py-2 pl-24 pr-4 text-base text-ink outline-none placeholder:text-muted/70 focus:border-brand-600"
+          {...props}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible(v => !v)}
+          aria-pressed={visible}
+          aria-controls={fieldId}
+          className="absolute inset-y-0 left-1 my-auto flex h-9 items-center gap-1 rounded-lg px-3 text-sm font-bold text-brand-700 hover:bg-brand-50"
+        >
+          {visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+          {visible ? 'إخفاء' : 'إظهار'}
+        </button>
+      </div>
+      {hint && <p id={hintId} className="text-sm text-muted">{hint}</p>}
     </div>
   )
 }

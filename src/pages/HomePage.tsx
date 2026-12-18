@@ -25,7 +25,7 @@ export default function HomePage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="قيّم بصدق، واختر بوعي" />
+      <PageHeader title="حنكة" subtitle="اكتشف مطاعم ومقاهي وخدمات جامعة أم القرى، وقارن تقييمات الطلاب قبل أن تذهب." />
 
       <form onSubmit={onSubmit} role="search">
         <SearchField id="home-search" value={query} onChange={setQuery} placeholder="ابحث عن مقهى أو مطعم أو خدمة" />

@@ -88,7 +88,7 @@ export default function AppShell() {
                 to={to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-center text-[11px] leading-tight font-semibold sm:text-xs ${isActive ? 'text-brand-700' : 'text-muted'}`
+                  `flex min-h-11 flex-col items-center justify-center gap-1 rounded-xl px-0.5 text-center text-[11px] leading-tight font-semibold sm:text-xs ${isActive ? 'bg-brand-100 font-bold text-brand-900' : 'text-muted hover:bg-brand-50'}`
                 }
               >
                 <Icon size={22} aria-hidden="true" />
