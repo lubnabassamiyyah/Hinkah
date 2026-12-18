@@ -29,3 +29,24 @@ export async function ensureFirebaseProfileId(user: User | null = currentFirebas
   if (typeof data !== 'string') throw new Error('تعذر ربط الجلسة. حاول مرة أخرى.')
   return data
 }
+
+/** While a guest, asks for a one-time code that lets the next signed-in account take over the guest's contributions. */
+export async function guestClaimCode(): Promise<string | null> {
+  const user = currentFirebaseUser()
+  if (!user?.isAnonymous) return null
+  try {
+    await ensureFirebaseProfileId(user)
+    const { data } = await getSupabase().rpc('create_guest_claim')
+    return typeof data === 'string' ? data : null
+  } catch {
+    return null
+  }
+}
+
+export async function claimGuestContributions(code: string): Promise<void> {
+  try {
+    await getSupabase().rpc('claim_guest_contributions', { p_code: code })
+  } catch {
+    // Signing in must still succeed if the move fails.
+  }
+}

@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { Button, PasswordField, TextField } from '../ui'
 import { authPersistenceReady, firebaseAuth } from '../lib/firebase'
 import { EmailAuthProvider, createUserWithEmailAndPassword, linkWithCredential, sendPasswordResetEmail, signInWithEmailAndPassword, updateProfile } from 'firebase/auth'
-import { ensureFirebaseProfileId } from '../lib/auth'
+import { claimGuestContributions, ensureFirebaseProfileId, guestClaimCode } from '../lib/auth'
 
 type AuthMode = 'login' | 'register'
 
@@ -70,8 +70,11 @@ function EmailPasswordForm({ mode }: { mode: AuthMode }) {
         await ensureFirebaseProfileId(credential.user)
         navigate('/account', { replace: true })
       } else {
+        // A guest signing in to an existing account brings their guest reviews along.
+        const claim = await guestClaimCode()
         const credential = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password)
         await ensureFirebaseProfileId(credential.user)
+        if (claim) await claimGuestContributions(claim)
         navigate('/account', { replace: true })
       }
     } catch (reason) {
