@@ -1,6 +1,6 @@
 import { getSupabase } from './supabase'
 import { currentFirebaseUser } from './firebase'
-import { ensureFirebaseProfileId } from './auth'
+import { ensureFirebaseProfileId, sessionUser } from './auth'
 import type { Category, Place, Review } from '../data/places'
 
 type Relation<T> = T | T[] | null
@@ -72,7 +72,7 @@ function displayDate(value: string) {
 export async function fetchPlaces(): Promise<Place[]> {
   const client = getSupabase()
   const user = currentFirebaseUser()
-  const profileId = user?.emailVerified ? await ensureFirebaseProfileId(user) : null
+  const profileId = user ? await ensureFirebaseProfileId(user) : null
   const [{ data: placeRows, error: placeError }, { data: reviewRows, error: reviewError }, { data: replyRows, error: replyError }, { data: voteRows, error: voteError }] = await Promise.all([
     client.from('places')
       .select('id,name,description,building,floor,location_details,directions,image_path,category:place_categories(name),campus:campuses(name)')
@@ -172,6 +172,7 @@ export function subscribeToRealtimeTables(tables: string[], onChange: () => void
 }
 
 export async function setReviewVote(target: 'review' | 'reply', id: string, vote: -1 | 0 | 1) {
+  await ensureFirebaseProfileId(await sessionUser())
   const { error } = await getSupabase().rpc(target === 'review' ? 'cast_review_vote' : 'cast_reply_vote',
     target === 'review' ? { p_review_id: id, p_vote: vote } : { p_reply_id: id, p_vote: vote })
   if (error) throw error
@@ -179,8 +180,7 @@ export async function setReviewVote(target: 'review' | 'reply', id: string, vote
 
 export async function submitReview(input: { placeId: string; overall: number; tags: string[]; body: string }) {
   const client = getSupabase()
-  const user = currentFirebaseUser()
-  if (!user) throw new Error('سجّل الدخول أولاً لإرسال تقييم.')
+  const user = await sessionUser()
   const profileId = await ensureFirebaseProfileId(user)
 
   const { error } = await client.from('reviews').insert({
@@ -275,8 +275,7 @@ export async function submitSuggestion(input: {
   image?: File | null
 }) {
   const client = getSupabase()
-  const user = currentFirebaseUser()
-  if (!user) throw new Error('سجّل الدخول أولاً لإرسال اقتراح مكان.')
+  const user = await sessionUser()
   const profileId = await ensureFirebaseProfileId(user)
 
   const categoryName = input.category === 'مقهى' ? 'Cafes' : input.category === 'مطعم' ? 'Restaurants' : 'Facilities'
@@ -352,8 +351,7 @@ export async function logFrictionEvent(input: {
 
 export async function submitReply(reviewId: string, body: string) {
   const client = getSupabase()
-  const user = currentFirebaseUser()
-  if (!user) throw new Error('سجّل الدخول أولاً لإرسال رد.')
+  const user = await sessionUser()
   const profileId = await ensureFirebaseProfileId(user)
   const { error } = await client.from('review_replies').insert({ review_id: reviewId, user_id: profileId, content: body.trim(), is_hidden: false })
   if (error) throw error
@@ -361,8 +359,7 @@ export async function submitReply(reviewId: string, body: string) {
 
 async function submitReport(targetType: 'review' | 'reply', targetId: string, reason: string) {
   const client = getSupabase()
-  const user = currentFirebaseUser()
-  if (!user) throw new Error('سجّل الدخول أولاً لإرسال بلاغ.')
+  const user = await sessionUser()
   const profileId = await ensureFirebaseProfileId(user)
   const { error } = await client.from('reports').insert({
     reporter_id: profileId,
@@ -385,7 +382,7 @@ export function reportReply(replyId: string, reason = 'محتوى يحتاج إ�
 export async function getFavoriteState(placeId: string) {
   const client = getSupabase()
   const user = currentFirebaseUser()
-  if (!user?.emailVerified) return false
+  if (!user) return false
   const profileId = await ensureFirebaseProfileId(user)
   const { data, error } = await client.from('saved_places').select('place_id').eq('user_id', profileId).eq('place_id', placeId).maybeSingle()
   if (error) throw error
@@ -394,8 +391,7 @@ export async function getFavoriteState(placeId: string) {
 
 export async function setFavorite(placeId: string, favorite: boolean) {
   const client = getSupabase()
-  const user = currentFirebaseUser()
-  if (!user) throw new Error('سجّل الدخول أولاً لحفظ الأماكن المفضلة.')
+  const user = await sessionUser()
   const profileId = await ensureFirebaseProfileId(user)
   const result = favorite
     ? await client.from('saved_places').insert({ user_id: profileId, place_id: placeId })

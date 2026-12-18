@@ -1,0 +1,78 @@
+rules_version = '2';
+
+// Hinkah — Cloud Firestore rules for UX monitoring data.
+// Anyone using the app may ADD a small, schema-checked telemetry document.
+// Nobody can edit or delete documents from the app. Only admins can read them.
+// Documents never contain names, e-mail addresses, user ids, typed text or passwords.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+    function base(extra) {
+      return request.resource.data.keys().hasOnly(extra.concat(['sessionId', 'createdAt']))
+        && request.resource.data.sessionId is string
+        && request.resource.data.sessionId.size() <= 40
+        && request.resource.data.createdAt == request.time;
+    }
+    function shortString(field, max) {
+      return !(field in request.resource.data)
+        || (request.resource.data[field] is string && request.resource.data[field].size() <= max);
+    }
+    function isTask(v) {
+      return v in ['find_place', 'review', 'place_suggestion'];
+    }
+
+    match /admins/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if false; // add admins in the Firebase Console only
+    }
+
+    match /uxEvents/{id} {
+      allow read: if isAdmin();
+      allow create: if base(['type', 'screen', 'taskId', 'fieldKey', 'errorCount', 'reason', 'dwellMs', 'mode', 'trigger', 'enabled'])
+        && request.resource.data.type in ['screen_view', 'validation_error', 'friction', 'adaptive']
+        && shortString('screen', 60) && shortString('taskId', 40) && shortString('fieldKey', 80)
+        && shortString('reason', 30) && shortString('mode', 30) && shortString('trigger', 10)
+        && (!('errorCount' in request.resource.data) || (request.resource.data.errorCount is int && request.resource.data.errorCount >= 0 && request.resource.data.errorCount < 1000))
+        && (!('dwellMs' in request.resource.data) || request.resource.data.dwellMs == null || (request.resource.data.dwellMs is int && request.resource.data.dwellMs >= 0))
+        && (!('enabled' in request.resource.data) || request.resource.data.enabled is bool);
+      allow update, delete: if false;
+    }
+
+    match /taskRuns/{id} {
+      allow read: if isAdmin();
+      allow create: if base(['taskId', 'success', 'durationMs', 'errors', 'exitScreen'])
+        && isTask(request.resource.data.taskId)
+        && request.resource.data.success is bool
+        && request.resource.data.durationMs is int && request.resource.data.durationMs >= 0 && request.resource.data.durationMs <= 3600000
+        && request.resource.data.errors is int && request.resource.data.errors >= 0 && request.resource.data.errors < 1000
+        && shortString('exitScreen', 60);
+      allow update, delete: if false;
+    }
+
+    match /feedback/{id} {
+      allow read: if isAdmin();
+      allow create: if base(['taskId', 'ease', 'sentiment'])
+        && isTask(request.resource.data.taskId)
+        && request.resource.data.ease is int && request.resource.data.ease >= 1 && request.resource.data.ease <= 5
+        && request.resource.data.sentiment in ['positive', 'neutral', 'negative'];
+      allow update, delete: if false;
+    }
+
+    match /susResponses/{id} {
+      allow read: if isAdmin();
+      allow create: if base(['answers', 'score', 'participant'])
+        && request.resource.data.answers is list && request.resource.data.answers.size() == 10
+        && request.resource.data.score is number && request.resource.data.score >= 0 && request.resource.data.score <= 100
+        && shortString('participant', 12);
+      allow update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

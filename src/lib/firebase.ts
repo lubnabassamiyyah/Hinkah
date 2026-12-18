@@ -5,6 +5,7 @@ import {
   setPersistence,
   type User,
 } from 'firebase/auth'
+import { getFirestore } from 'firebase/firestore'
 
 // Firebase web configuration is a public client identifier, protected by
 // Firebase Auth settings and authorized-domain restrictions.
@@ -18,6 +19,8 @@ const firebaseConfig = {
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig)
 export const firebaseAuth = getAuth(app)
+/** Cloud Firestore: stores privacy-minimised UX telemetry, task metrics, feedback and SUS responses. */
+export const firestore = getFirestore(app)
 export const authPersistenceReady = setPersistence(firebaseAuth, browserLocalPersistence)
 
 export function currentFirebaseUser(): User | null {

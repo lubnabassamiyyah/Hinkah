@@ -36,7 +36,7 @@ export default function AdminPage() {
     const client = getSupabase()
     await firebaseAuth.authStateReady()
     const currentUser = firebaseAuth.currentUser
-    if (!currentUser?.emailVerified) return
+    if (!currentUser) return
     await ensureFirebaseProfileId(currentUser)
     const { data: isAdminUser, error: adminError } = await client.rpc('is_admin')
     if (adminError) throw adminError

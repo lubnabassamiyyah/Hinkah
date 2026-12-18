@@ -6,6 +6,8 @@ import { Button, Card, Chip, LinkButton, PageHeader } from '../ui'
 import { usePlaces } from '../lib/usePlaces'
 import { submitReview } from '../lib/database'
 import { useAdaptiveUx } from '../lib/useAdaptiveUx'
+import { finishTask } from '../lib/analytics'
+import QuickFeedback from '../components/QuickFeedback'
 
 const MAX_TEXT = 500
 const MAX_IMAGES = 4
@@ -67,6 +69,7 @@ export default function RatePage() {
             <LinkButton to="/" variant="secondary" full>الرئيسية</LinkButton>
           </div>
         </Card>
+        <QuickFeedback taskId="review" />
       </div>
     )
   }
@@ -88,6 +91,7 @@ export default function RatePage() {
     setServerError('')
     try {
       await submitReview({ placeId: place!.id, overall: overall!, tags, body: text })
+      finishTask('review', true)
       adaptive.resetAdaptiveMode()
       setSubmitted(true)
     } catch (reason) {

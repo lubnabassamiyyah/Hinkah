@@ -3,7 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { Button, PasswordField, TextField } from '../ui'
 import { authPersistenceReady, firebaseAuth } from '../lib/firebase'
-import { createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, updateProfile } from 'firebase/auth'
+import { EmailAuthProvider, createUserWithEmailAndPassword, linkWithCredential, sendPasswordResetEmail, signInWithEmailAndPassword, updateProfile } from 'firebase/auth'
 import { ensureFirebaseProfileId } from '../lib/auth'
 
 type AuthMode = 'login' | 'register'
@@ -33,14 +33,12 @@ function EmailPasswordForm({ mode }: { mode: AuthMode }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [verificationPending, setVerificationPending] = useState(false)
   const isRegister = mode === 'register'
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
     setMessage('')
-    setVerificationPending(false)
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
       setError('أدخل بريدًا إلكترونيًا صحيحًا.')
       return
@@ -62,22 +60,17 @@ function EmailPasswordForm({ mode }: { mode: AuthMode }) {
     try {
       await authPersistenceReady
       if (isRegister) {
-        const credential = await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password)
+        // A guest who registers keeps the reviews and suggestions made as a guest.
+        const guest = firebaseAuth.currentUser?.isAnonymous ? firebaseAuth.currentUser : null
+        const credential = guest
+          ? await linkWithCredential(guest, EmailAuthProvider.credential(email.trim(), password))
+          : await createUserWithEmailAndPassword(firebaseAuth, email.trim(), password)
         await updateProfile(credential.user, { displayName: name.trim() })
-        await sendEmailVerification(credential.user)
-        await signOut(firebaseAuth)
-        setMessage('أرسلنا رابط تفعيل إلى بريدك الإلكتروني. افتحه ثم ارجع وسجّل الدخول.')
-        setVerificationPending(true)
+        await credential.user.getIdToken(true)
+        await ensureFirebaseProfileId(credential.user)
+        navigate('/account', { replace: true })
       } else {
         const credential = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password)
-        await credential.user.reload()
-        if (!credential.user.emailVerified) {
-          await sendEmailVerification(credential.user)
-          await signOut(firebaseAuth)
-          setMessage('لم يتم تفعيل البريد بعد. أرسلنا رابط تفعيل جديدًا؛ افتحه ثم سجّل الدخول.')
-          setVerificationPending(true)
-          return
-        }
         await ensureFirebaseProfileId(credential.user)
         navigate('/account', { replace: true })
       }
@@ -93,33 +86,6 @@ function EmailPasswordForm({ mode }: { mode: AuthMode }) {
     }
   }
 
-  async function resendVerification() {
-    if (!email.trim() || !password) {
-      setError('أدخل بريدك وكلمة المرور أولاً لإعادة إرسال رابط التفعيل.')
-      return
-    }
-    setBusy(true)
-    setError('')
-    try {
-      await authPersistenceReady
-      const credential = await signInWithEmailAndPassword(firebaseAuth, email.trim(), password)
-      await credential.user.reload()
-      if (credential.user.emailVerified) {
-        await signOut(firebaseAuth)
-        setVerificationPending(false)
-        setMessage('تم تفعيل بريدك بالفعل. سجّل الدخول الآن.')
-        return
-      }
-      await sendEmailVerification(credential.user)
-      await signOut(firebaseAuth)
-      setMessage('أعدنا إرسال رابط التفعيل إلى بريدك.')
-    } catch {
-      setError('تعذر إرسال رابط التفعيل. تحقق من البريد وكلمة المرور وحاول مجددًا.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   async function resetPassword() {
     if (!email.trim()) {
       setError('أدخل بريدك الإلكتروني أولاً لإرسال رابط تغيير كلمة المرور.')
@@ -128,8 +94,9 @@ function EmailPasswordForm({ mode }: { mode: AuthMode }) {
     setBusy(true)
     setError('')
     try {
-      await sendPasswordResetEmail(firebaseAuth, email.trim())
-      setMessage('إذا كان البريد مسجلًا، فستصلك رسالة لتغيير كلمة المرور.')
+      firebaseAuth.languageCode = 'ar'
+      await sendPasswordResetEmail(firebaseAuth, email.trim(), { url: `${window.location.origin}/login` })
+      setMessage('أرسلنا رابط تغيير كلمة المرور إلى بريدك إن كان مسجلًا. قد تصل الرسالة خلال دقيقة، وإذا لم تجدها فافحص مجلد الرسائل غير المرغوب فيها (Spam) وابحث عن «حنكة» أو noreply.')
     } catch {
       setError('تعذر إرسال رسالة تغيير كلمة المرور. حاول مجددًا بعد قليل.')
     } finally {
@@ -172,9 +139,10 @@ function EmailPasswordForm({ mode }: { mode: AuthMode }) {
         </label>}
         {error && <p role="alert" className="text-sm font-semibold text-red-700">{error}</p>}
         {message && <p role="status" className="text-sm font-semibold text-emerald-800">{message}</p>}
-        {verificationPending && <Button type="button" variant="secondary" full disabled={busy} onClick={() => void resendVerification()}>إعادة إرسال رابط التفعيل</Button>}
         {!isRegister && <button type="button" disabled={busy} onClick={() => void resetPassword()} className="w-full text-sm font-bold text-brand-700 underline disabled:opacity-50">نسيت كلمة المرور؟</button>}
         <Button type="submit" full disabled={busy}>{busy ? (isRegister ? 'جارٍ إنشاء الحساب…' : 'جارٍ تسجيل الدخول…') : (isRegister ? 'إنشاء الحساب' : 'تسجيل الدخول')}</Button>
+        <Link to="/" className="flex min-h-11 w-full items-center justify-center rounded-xl border border-brand-200 font-bold text-brand-900 hover:bg-brand-50">المتابعة بدون حساب</Link>
+        <p className="text-center text-xs text-muted">يمكنك التقييم واقتراح الأماكن كزائر، وإذا أنشأت حسابًا لاحقًا تبقى مساهماتك محفوظة.</p>
       </form>
     </AuthLayout>
   )

@@ -8,6 +8,8 @@ import AccountPage from './pages/AccountPage'
 import AddPlacePage from './pages/AddPlacePage'
 import EditPlacePage from './pages/EditPlacePage'
 import AdminPage from './pages/AdminPage'
+import SusPage from './pages/SusPage'
+import MonitoringPage from './pages/MonitoringPage'
 import { LoginPage, RegisterPage } from './pages/AuthPages'
 import { EmptyState, LinkButton } from './ui'
 
@@ -31,6 +33,8 @@ export default function App() {
         <Route path="edit-place/:id" element={<EditPlacePage />} />
         <Route path="account" element={<AccountPage />} />
         <Route path="admin" element={<AdminPage />} />
+        <Route path="sus" element={<SusPage />} />
+        <Route path="monitoring" element={<MonitoringPage />} />
         <Route path="*" element={<NotFound />} />
       </Route>
       <Route path="login" element={<LoginPage />} />

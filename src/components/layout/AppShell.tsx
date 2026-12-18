@@ -1,6 +1,7 @@
-import { NavLink, Link, Outlet } from 'react-router-dom'
-import { Compass, Home, Star, User, Contrast, Menu, X, ShieldCheck } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { NavLink, Link, Outlet, useLocation } from 'react-router-dom'
+import { Compass, Home, Star, User, Contrast, Menu, X, ShieldCheck, Activity, ClipboardList } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { finishTask, isTaskRunning, screenName, startTask, trackAdaptive, trackScreen, type TaskId } from '../../lib/analytics'
 import { getSupabase } from '../../lib/supabase'
 import { firebaseAuth } from '../../lib/firebase'
 import { onAuthStateChanged } from 'firebase/auth'
@@ -17,6 +18,52 @@ export default function AppShell() {
   const [highContrast, setHighContrast] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
+  const location = useLocation()
+  const previousScreen = useRef<string | null>(null)
+
+  // Screen views and task timing for the post-launch monitoring dashboard.
+  useEffect(() => {
+    const path = location.pathname
+    const from = previousScreen.current
+    previousScreen.current = screenName(path)
+    trackScreen(path)
+
+    const stillIn: Record<TaskId, boolean> = {
+      find_place: path === '/explore',
+      review: path === '/rate',
+      place_suggestion: path === '/add-place',
+    }
+    // Leaving a task screen before finishing counts as a drop-off on that screen.
+    for (const task of Object.keys(stillIn) as TaskId[]) {
+      if (task === 'find_place') continue
+      if (!stillIn[task] && isTaskRunning(task)) finishTask(task, false, from ?? '/')
+    }
+    if (path.startsWith('/places/')) finishTask('find_place', true)
+    else if (path === '/explore') startTask('find_place')
+    else if (isTaskRunning('find_place')) finishTask('find_place', false, from ?? '/explore')
+
+    if (path === '/rate' && new URLSearchParams(location.search).has('place')) startTask('review')
+    if (path === '/add-place') startTask('place_suggestion')
+  }, [location.pathname, location.search])
+
+  useEffect(() => {
+    const onLeave = () => (['find_place', 'review', 'place_suggestion'] as TaskId[]).forEach(task => finishTask(task, false))
+    window.addEventListener('pagehide', onLeave)
+    return () => window.removeEventListener('pagehide', onLeave)
+  }, [])
+
+  // Automatic high contrast when the adaptive layer detects friction (once per visit).
+  useEffect(() => {
+    const onAuto = () => {
+      if (document.documentElement.classList.contains('high-contrast') || window.sessionStorage.getItem('hinkah-auto-contrast')) return
+      window.sessionStorage.setItem('hinkah-auto-contrast', '1')
+      document.documentElement.classList.add('high-contrast')
+      setHighContrast(true)
+      trackAdaptive('high_contrast', 'auto', true)
+    }
+    document.addEventListener('hinkah:auto-contrast', onAuto)
+    return () => document.removeEventListener('hinkah:auto-contrast', onAuto)
+  }, [])
 
   useEffect(() => {
     const saved = window.localStorage.getItem('hinkah-high-contrast') === 'true'
@@ -27,7 +74,7 @@ export default function AppShell() {
   useEffect(() => {
     let active = true
     const unsubscribe = onAuthStateChanged(firebaseAuth, async user => {
-      if (!user?.emailVerified) {
+      if (!user) {
         if (active) setIsAdmin(false)
         return
       }
@@ -43,12 +90,11 @@ export default function AppShell() {
   }, [])
 
   function toggleContrast() {
-    setHighContrast(current => {
-      const next = !current
-      document.documentElement.classList.toggle('high-contrast', next)
-      window.localStorage.setItem('hinkah-high-contrast', String(next))
-      return next
-    })
+    const next = !highContrast
+    document.documentElement.classList.toggle('high-contrast', next)
+    window.localStorage.setItem('hinkah-high-contrast', String(next))
+    setHighContrast(next)
+    trackAdaptive('high_contrast', 'manual', next)
   }
 
   return (
@@ -68,6 +114,8 @@ export default function AppShell() {
             <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/add-place" className="block rounded-xl px-4 py-3 font-semibold hover:bg-brand-50">اقترح مكانًا جديدًا</Link>
             <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/login" className="block rounded-xl px-4 py-3 font-semibold hover:bg-brand-50">تسجيل الدخول</Link>
             <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/register" className="block rounded-xl px-4 py-3 font-semibold hover:bg-brand-50">إنشاء حساب</Link>
+            <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/sus" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold hover:bg-brand-50"><ClipboardList size={18} aria-hidden="true" />استبيان سهولة الاستخدام</Link>
+            <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/monitoring" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold hover:bg-brand-50"><Activity size={18} aria-hidden="true" />لوحة المراقبة</Link>
             {isAdmin && <Link role="menuitem" onClick={() => setMenuOpen(false)} to="/admin" className="flex items-center gap-2 rounded-xl px-4 py-3 font-semibold hover:bg-brand-50"><ShieldCheck size={18} aria-hidden="true" />لوحة المشرفة · مراجعة الأماكن</Link>}
             <button role="menuitem" type="button" onClick={toggleContrast} aria-pressed={highContrast} className="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-right font-semibold hover:bg-brand-50">
               <Contrast size={18} aria-hidden="true" /> {highContrast ? 'التباين العادي' : 'تباين أعلى'}

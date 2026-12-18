@@ -30,7 +30,7 @@ export default function AccountPage() {
         await authPersistenceReady
         await firebaseAuth.authStateReady()
         const currentUser = firebaseAuth.currentUser
-        if (!currentUser?.emailVerified) {
+        if (!currentUser) {
           if (active) setLoading(false)
           return
         }
@@ -45,7 +45,7 @@ export default function AccountPage() {
         if (suggestionResult.error) throw suggestionResult.error
         if (favoriteResult.error) throw favoriteResult.error
         if (active) {
-          setUser({ id: profileId, email: currentUser.email ?? undefined, name: currentUser.displayName || currentUser.email || 'عضو حنكة' })
+          setUser({ id: profileId, email: currentUser.email ?? undefined, name: currentUser.isAnonymous ? 'زائر' : currentUser.displayName || currentUser.email || 'عضو حنكة' })
           setReviews((reviewResult.data ?? []) as Activity[])
           setSuggestions((suggestionResult.data ?? []) as Suggestion[])
           setFavorites((favoriteResult.data ?? []) as Favorite[])
@@ -112,8 +112,9 @@ export default function AccountPage() {
         <Card className="flex flex-col items-center gap-3 text-center sm:flex-row sm:text-start">
           <span className="flex size-16 items-center justify-center rounded-full bg-brand-100 text-brand-900"><User size={30} aria-hidden="true" /></span>
           <div className="min-w-0 flex-1"><h2 className="text-xl font-extrabold">{user.name}</h2><p className="text-sm text-muted" dir="ltr">{user.email}</p></div>
-          <Button variant="secondary" onClick={signOut}>تسجيل الخروج</Button>
+          {user.email ? <Button variant="secondary" onClick={signOut}>تسجيل الخروج</Button> : <LinkButton to="/register">احفظ مساهماتك بحساب</LinkButton>}
         </Card>
+        {!user.email && <Card><p className="text-sm text-muted">أنت تستخدم حنكة كزائر على هذا الجهاز. أنشئ حسابًا لتحتفظ بتقييماتك واقتراحاتك إذا غيّرت الجهاز.</p></Card>}
         <section className="grid grid-cols-3 gap-2 sm:gap-4" aria-label="إحصائيات الحساب">
           {[{ label: 'تقييماتي', value: reviews.length }, { label: 'اقتراحاتي', value: suggestions.length }, { label: 'المفضلة', value: favorites.length }].map(item => (
             <div key={item.label} className="rounded-2xl border border-brand-100 bg-white p-3 text-center shadow-sm"><p className="text-2xl font-extrabold text-brand-900">{item.value}</p><p className="mt-1 text-xs text-muted sm:text-sm">{item.label}</p></div>

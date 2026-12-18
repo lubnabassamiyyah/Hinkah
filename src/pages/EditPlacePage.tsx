@@ -36,7 +36,7 @@ export default function EditPlacePage() {
         await authPersistenceReady
         await firebaseAuth.authStateReady()
         const user = firebaseAuth.currentUser
-        if (!user?.emailVerified) throw new Error('سجّل الدخول لتعديل اقتراح المكان.')
+        if (!user) throw new Error('سجّل الدخول لتعديل اقتراح المكان.')
         const profileId = await ensureFirebaseProfileId(user)
         const { data: place, error: placeError } = await client.from('places')
           .select('id,name,description,building,floor,location_details,directions,submitted_by,category:place_categories(name),campus:campuses(name)')

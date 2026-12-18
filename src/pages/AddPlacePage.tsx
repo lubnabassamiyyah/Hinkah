@@ -5,6 +5,8 @@ import type { Branch, Category } from '../data/places'
 import { Button, Card, Chip, LinkButton, PageHeader, TextField } from '../ui'
 import { submitSuggestion } from '../lib/database'
 import { useAdaptiveUx } from '../lib/useAdaptiveUx'
+import { finishTask } from '../lib/analytics'
+import QuickFeedback from '../components/QuickFeedback'
 
 type Draft = {
   name: string
@@ -96,6 +98,7 @@ export default function AddPlacePage() {
         description: draft.description.trim(),
         image: imageFile,
       })
+      finishTask('place_suggestion', true)
       adaptive.resetAdaptiveMode()
       setSubmitted(true)
     } catch (reason) {
@@ -124,6 +127,7 @@ export default function AddPlacePage() {
             <LinkButton to="/" variant="secondary" full>الرئيسية</LinkButton>
           </div>
         </Card>
+        <QuickFeedback taskId="place_suggestion" />
       </div>
     )
   }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FocusEvent } from 'react'
 import { logFrictionEvent } from './database'
+import { addTaskErrors, trackAdaptive, trackFriction, trackValidationErrors, type TaskId } from './analytics'
 
 const DWELL_THRESHOLD_MS = 15_000
 const FAILED_SUBMISSION_THRESHOLD = 2
@@ -35,7 +36,11 @@ export function useAdaptiveUx(taskId: string) {
     if (!adaptiveMode) {
       setAdaptiveMode(true)
       announceAdaptiveChange('فعّلنا تبسيط النموذج تلقائيًا لتسهيل إكمال المهمة.')
+      trackAdaptive('simplified_form', 'auto', true)
+      // Friction also raises contrast once per visit; the user can switch it off from the menu.
+      document.dispatchEvent(new CustomEvent('hinkah:auto-contrast'))
     }
+    trackFriction(taskId, event.reason, event.fieldKey, event.dwellMs ?? null, event.errorCount)
     void logFrictionEvent({ taskId, ...event }).catch(() => undefined)
   }, [adaptiveMode, taskId])
 
@@ -61,6 +66,8 @@ export function useAdaptiveUx(taskId: string) {
     if (fields.length === 0) return
 
     failedSubmissions.current += 1
+    addTaskErrors(taskId as TaskId, fields.length)
+    trackValidationErrors(taskId, fields, failedSubmissions.current)
     let repeatedField: string | undefined
     for (const field of fields) {
       const count = (errorCounts.current.get(field) ?? 0) + 1
