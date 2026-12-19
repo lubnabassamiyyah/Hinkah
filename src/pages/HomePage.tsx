@@ -51,7 +51,11 @@ export default function HomePage() {
       <section aria-labelledby="top-title" className="space-y-3">
         <h2 id="top-title" className="text-base font-bold">الأعلى تقييماً</h2>
         {loading ? <p className="text-sm text-muted">جارٍ تحميل الأماكن…</p> : error ? <EmptyState title="تعذر تحميل الأماكن" description={error} /> : (
-          <div className="grid gap-3 sm:grid-cols-2">{topRated.map(p => <PlaceCard key={p.id} place={p} />)}</div>
+          topRated.length ? <div className="grid gap-3 sm:grid-cols-2">{topRated.map(p => <PlaceCard key={p.id} place={p} />)}</div> : (
+            <EmptyState title={`لا توجد تقييمات كافية في «${selectedCategory}» بعد`} description="نعرض الأماكن هنا بعد أن تجمع عددًا كافيًا من التقييمات. تصفّح كل الأماكن أو كن أول من يقيّم.">
+              <LinkButton to="/explore" variant="secondary">استكشف كل الأماكن</LinkButton>
+            </EmptyState>
+          )
         )}
       </section>
 
