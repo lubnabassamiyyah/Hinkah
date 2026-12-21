@@ -7,6 +7,8 @@ import { firebaseAuth, authPersistenceReady } from '../lib/firebase'
 import { signOut as firebaseSignOut } from 'firebase/auth'
 import { ensureFirebaseProfileId } from '../lib/auth'
 import { deleteOwnPlace, deleteOwnReview } from '../lib/database'
+import ConfirmDialog from '../components/ConfirmDialog'
+import { toast } from '../lib/toast'
 
 type Activity = { id: string; place_id: string; rating: number; content: string; is_hidden: boolean; created_at: string; places: { name: string }[] | null }
 type Suggestion = { id: string; name: string; building: string; status: string; location_details: string | null }
@@ -72,13 +74,16 @@ export default function AccountPage() {
     }
   }
 
+  const [pendingDelete, setPendingDelete] = useState<{ kind: 'review' | 'place'; id: string } | null>(null)
+
   async function removeReview(reviewId: string) {
-    if (!window.confirm('حذف التقييم نهائيًا؟ لا يمكن التراجع عن ذلك.')) return
     setBusyDeleteId(reviewId)
     setError('')
     try {
       await deleteOwnReview(reviewId)
       setReviews(current => current.filter(review => review.id !== reviewId))
+      setPendingDelete(null)
+      toast('تم حذف تقييمك')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'تعذر حذف التقييم.')
     } finally {
@@ -87,12 +92,13 @@ export default function AccountPage() {
   }
 
   async function removePlace(placeId: string) {
-    if (!window.confirm('حذف اقتراح المكان من حسابك؟ الأماكن المنشورة ستُؤرشف للحفاظ على تقييماتها.')) return
     setBusyDeleteId(placeId)
     setError('')
     try {
       await deleteOwnPlace(placeId)
       setSuggestions(current => current.filter(place => place.id !== placeId))
+      setPendingDelete(null)
+      toast('تم حذف اقتراح المكان')
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'تعذر حذف اقتراح المكان.')
     } finally {
@@ -102,6 +108,15 @@ export default function AccountPage() {
 
   return (
     <div className="space-y-5">
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title={pendingDelete?.kind === 'place' ? 'حذف اقتراح المكان؟' : 'متأكد إنك تبي تحذف هذا التقييم؟'}
+        message={pendingDelete?.kind === 'place' ? 'سيُحذف الاقتراح من حسابك. الأماكن المنشورة تُؤرشف للحفاظ على تقييماتها.' : 'سيختفي تقييمك من صفحة المكان نهائيًا، ولا يمكن التراجع عن ذلك.'}
+        confirmLabel="نعم، احذف"
+        busy={busyDeleteId !== ''}
+        onConfirm={() => { if (pendingDelete) void (pendingDelete.kind === 'review' ? removeReview(pendingDelete.id) : removePlace(pendingDelete.id)) }}
+        onCancel={() => setPendingDelete(null)}
+      />
       <PageHeader title="حسابي" />
       {loading ? <p className="text-sm text-muted">جارٍ تحميل الحساب…</p> : error ? <Card><p role="alert" className="text-sm text-red-700">{error}</p></Card> : !user ? (
         <Card className="space-y-4 text-center">
@@ -127,14 +142,14 @@ export default function AccountPage() {
               <div className="flex items-center justify-between gap-3"><Link to={`/places/${review.place_id}`} className="font-bold text-ink">{review.places?.[0]?.name ?? 'مكان'}</Link><span className="rounded-full bg-brand-50 px-3 py-1 text-sm font-bold text-brand-900">{review.rating}/5</span></div>
               <p className="mt-2 text-sm leading-relaxed">{review.content || 'بدون تعليق نصي'}</p>
               <p className="mt-2 text-xs text-muted">{review.is_hidden ? statusLabels.pending : statusLabels.approved} · {new Intl.DateTimeFormat('ar-SA', { dateStyle: 'medium' }).format(new Date(review.created_at))}</p>
-              <button type="button" disabled={busyDeleteId === review.id} onClick={() => void removeReview(review.id)} className="mt-3 rounded-xl border border-red-700 px-4 py-2 text-sm font-bold text-red-700 disabled:opacity-50">{busyDeleteId === review.id ? 'جارٍ الحذف…' : 'حذف التقييم'}</button>
+              <button type="button" disabled={busyDeleteId === review.id} onClick={() => setPendingDelete({ kind: 'review', id: review.id })} className="mt-3 rounded-xl border border-red-700 px-4 py-2 text-sm font-bold text-red-700 disabled:opacity-50">{busyDeleteId === review.id ? 'جارٍ الحذف…' : 'حذف التقييم'}</button>
             </article>
           ))}</div>}
         </Card>
         <Card>
           <h2 className="mb-3 text-lg font-bold">اقتراحاتي</h2>
           {suggestions.length === 0 ? <p className="text-sm text-muted">لا توجد اقتراحات بعد.</p> : <div className="space-y-3">{suggestions.map(suggestion => (
-            <div key={suggestion.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 p-4"><div><p className="font-bold">{suggestion.name}</p><p className="text-sm text-muted">{suggestion.location_details} · {suggestion.building}</p><span className="mt-2 inline-block rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{statusLabels[suggestion.status] ?? suggestion.status}</span></div><div className="flex gap-2"><Link to={`/edit-place/${suggestion.id}`} className="inline-flex min-h-10 items-center justify-center rounded-xl border-2 border-brand-700 px-3 text-sm font-bold text-brand-900">تعديل الاقتراح</Link><button type="button" disabled={busyDeleteId === suggestion.id} onClick={() => void removePlace(suggestion.id)} className="shrink-0 rounded-xl border border-red-700 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50">{busyDeleteId === suggestion.id ? 'جارٍ الحذف…' : 'حذف المكان'}</button></div></div>
+            <div key={suggestion.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 p-4"><div><p className="font-bold">{suggestion.name}</p><p className="text-sm text-muted">{suggestion.location_details} · {suggestion.building}</p><span className="mt-2 inline-block rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800">{statusLabels[suggestion.status] ?? suggestion.status}</span></div><div className="flex gap-2"><Link to={`/edit-place/${suggestion.id}`} className="inline-flex min-h-10 items-center justify-center rounded-xl border-2 border-brand-700 px-3 text-sm font-bold text-brand-900">تعديل الاقتراح</Link><button type="button" disabled={busyDeleteId === suggestion.id} onClick={() => setPendingDelete({ kind: 'place', id: suggestion.id })} className="shrink-0 rounded-xl border border-red-700 px-3 py-2 text-sm font-bold text-red-700 disabled:opacity-50">{busyDeleteId === suggestion.id ? 'جارٍ الحذف…' : 'حذف المكان'}</button></div></div>
           ))}</div>}
           <LinkButton to="/add-place" variant="secondary" full>اقترح مكاناً جديداً</LinkButton>
         </Card>

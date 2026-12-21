@@ -8,6 +8,33 @@ import { submitReview } from '../lib/database'
 import { useAdaptiveUx } from '../lib/useAdaptiveUx'
 import { finishTask } from '../lib/analytics'
 import QuickFeedback from '../components/QuickFeedback'
+import { toast } from '../lib/toast'
+import { CheckCircle2 } from 'lucide-react'
+
+const STEPS = ['التقييم العام', 'وصف التجربة', 'المراجعة والإرسال'] as const
+
+function StepProgress({ step }: { step: number }) {
+  return (
+    <nav aria-label="خطوات التقييم" className="rounded-2xl border border-brand-100 bg-white p-4 shadow-sm">
+      <p className="text-sm font-bold text-brand-900">الخطوة {step} من {STEPS.length} · {STEPS[step - 1]}</p>
+      <div className="mt-3 h-2 overflow-hidden rounded-full bg-brand-100" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(((step - 1) / (STEPS.length - 1)) * 100)} aria-label="نسبة الإنجاز">
+        <div className="h-full rounded-full bg-brand-700 transition-all" style={{ width: `${((step - 1) / (STEPS.length - 1)) * 100}%` }} />
+      </div>
+      <ol className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+        {STEPS.map((label, index) => {
+          const n = index + 1
+          const state = n < step ? 'done' : n === step ? 'current' : 'todo'
+          return (
+            <li key={label} aria-current={state === 'current' ? 'step' : undefined} className="flex flex-col items-center gap-1">
+              <span className={`flex size-7 items-center justify-center rounded-full text-xs font-bold ${state === 'done' ? 'bg-emerald-700 text-white' : state === 'current' ? 'bg-brand-900 text-white' : 'border border-brand-200 bg-white text-muted'}`}>{state === 'done' ? '✓' : n}</span>
+              <span className={state === 'todo' ? 'text-muted' : 'font-semibold text-ink'}>{label}</span>
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
+}
 
 const MAX_TEXT = 500
 const MAX_IMAGES = 4
@@ -28,6 +55,7 @@ export default function RatePage() {
   const [images, setImages] = useState<File[]>([])
   const [imageError, setImageError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [step, setStep] = useState(1)
   const [serverError, setServerError] = useState('')
   const previews = useMemo(() => images.map(file => ({ file, url: URL.createObjectURL(file) })), [images])
   useEffect(() => () => previews.forEach(p => URL.revokeObjectURL(p.url)), [images])
@@ -63,7 +91,9 @@ export default function RatePage() {
       <div className="space-y-5">
         <PageHeader title="شكراً لمشاركتك" />
         <Card className="space-y-4 text-center">
-          <p className="leading-relaxed">تم نشر تقييمك لـ{place.name}. شكرًا لمشاركة تجربتك مع مجتمع حنكة.</p>
+          <span className="mx-auto flex size-16 items-center justify-center rounded-full bg-emerald-50 text-emerald-700"><CheckCircle2 size={36} aria-hidden="true" /></span>
+          <h2 className="text-lg font-extrabold">تم إرسال تقييمك ✓</h2>
+          <p className="leading-relaxed">تم نشر تقييمك لـ{place.name} ({overall} من 5). شكرًا لمشاركة تجربتك مع مجتمع حنكة.</p>
           <div className="flex flex-col gap-3 sm:flex-row">
             <LinkButton to={`/places/${place.id}`} full>العودة إلى المكان</LinkButton>
             <LinkButton to="/" variant="secondary" full>الرئيسية</LinkButton>
@@ -74,8 +104,25 @@ export default function RatePage() {
     )
   }
 
+  function goNext() {
+    if (step === 1 && overall === null) {
+      setErrors({ overall: 'اختر تقييماً عاماً من 1 إلى 5' })
+      adaptive.recordValidationErrors(['overall'])
+      return
+    }
+    if (step === 2 && (text.length > MAX_TEXT || imageError)) {
+      setErrors({ ...(text.length > MAX_TEXT ? { text: `الحد الأقصى ${MAX_TEXT} حرف` } : {}), ...(imageError ? { images: imageError } : {}) })
+      adaptive.recordValidationErrors([...(text.length > MAX_TEXT ? ['text'] : []), ...(imageError ? ['images'] : [])])
+      return
+    }
+    setErrors({})
+    setStep(current => Math.min(current + 1, STEPS.length))
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (step < STEPS.length) { goNext(); return }
     const next: Record<string, string> = {}
     if (overall === null) next.overall = 'اختر تقييماً عاماً من 1 إلى 5'
     if (text.length > MAX_TEXT) next.text = `الحد الأقصى ${MAX_TEXT} حرف`
@@ -94,6 +141,8 @@ export default function RatePage() {
       finishTask('review', true)
       adaptive.resetAdaptiveMode()
       setSubmitted(true)
+      toast('تم إرسال تقييمك، شكرًا لك!')
+      window.scrollTo({ top: 0 })
     } catch (reason) {
       adaptive.recordValidationErrors(['review-submit'])
       const message = reason instanceof Error ? reason.message : 'تعذر حفظ التقييم.'
@@ -113,7 +162,8 @@ export default function RatePage() {
 
       <form ref={adaptive.formRef} onFocusCapture={adaptive.onFocusCapture} onBlurCapture={adaptive.onBlurCapture} onSubmit={onSubmit} noValidate className="space-y-5" data-adaptive={adaptive.adaptiveMode || undefined}>
         {adaptive.adaptiveMode && <p aria-hidden="true" className="rounded-xl border border-brand-400 bg-brand-50 p-3 text-sm font-semibold text-brand-900">بسّطنا النموذج وأخفينا خيارات إضافية لتسهيل إكمال التقييم. يمكنك إظهارها أدناه.</p>}
-        <Card>
+        <StepProgress step={step} />
+        {step === 1 && <Card>
           <fieldset>
             <legend className="font-bold">التقييم العام (إلزامي)</legend>
             <p className="mt-1 text-sm text-muted">اختر درجة من 1 إلى 5</p>
@@ -126,7 +176,9 @@ export default function RatePage() {
             </div>
             {errors.overall && <p role="alert" className="mt-2 text-sm font-semibold text-red-700">{errors.overall}</p>}
           </fieldset>
-        </Card>
+        </Card>}
+
+        {step === 2 && <>
 
         <details open={!adaptive.adaptiveMode} className="space-y-3 rounded-2xl">
           <summary className="cursor-pointer rounded-xl border border-brand-100 bg-white p-4 font-bold focus-visible:outline">{adaptive.adaptiveMode ? 'إظهار الخيارات الاختيارية' : 'خيارات إضافية (اختيارية)'}</summary>
@@ -192,6 +244,21 @@ export default function RatePage() {
         </Card>
           </div>
         </details>
+        {errors.text && <p role="alert" className="text-sm font-semibold text-red-700">{errors.text}</p>}
+        </>}
+
+        {step === 3 && <>
+        <Card className="space-y-2">
+          <h2 className="font-bold">راجعي تقييمك قبل الإرسال</h2>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+            <dt className="text-muted">المكان</dt><dd className="font-semibold">{place.name}</dd>
+            <dt className="text-muted">التقييم</dt><dd className="font-semibold">{overall} من 5</dd>
+            <dt className="text-muted">الوصف</dt><dd>{tags.length ? tags.join('، ') : '—'}</dd>
+            <dt className="text-muted">التعليق</dt><dd className="line-clamp-2">{text.trim() || '—'}</dd>
+            <dt className="text-muted">الصور</dt><dd>{images.length}</dd>
+          </dl>
+          <button type="button" onClick={() => setStep(1)} className="text-sm font-semibold text-brand-700 underline">تعديل</button>
+        </Card>
 
         <Card>
           <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm leading-relaxed">
@@ -210,7 +277,13 @@ export default function RatePage() {
         {errors.images && <p role="alert" className="text-sm font-semibold text-red-700">{errors.images}</p>}
         <p className="text-sm text-muted">تظهر التقييمات للأماكن المعتمدة فور الإرسال. الصور معاينة محلية ولن تُرفع إلى الخادم.</p>
         {serverError && <p role="alert" className="text-sm font-semibold text-red-700">{serverError}</p>}
-        <Button type="submit" full disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'إرسال التقييم'}</Button>
+        </>}
+        <div className="flex gap-2">
+          {step > 1 && <Button variant="secondary" onClick={() => { setErrors({}); setStep(current => current - 1) }} disabled={busy}>السابق</Button>}
+          {step < STEPS.length
+            ? <Button full onClick={goNext}>{step === 2 && !tags.length && !text.trim() && !images.length ? 'تخطي ومتابعة' : 'التالي'}</Button>
+            : <Button type="submit" full disabled={busy}>{busy ? 'جارٍ الحفظ…' : 'إرسال التقييم'}</Button>}
+        </div>
       </form>
     </div>
   )

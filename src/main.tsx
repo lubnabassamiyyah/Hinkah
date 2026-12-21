@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import App from './App'
 import './index.css'
 import ErrorBoundary from './components/ErrorBoundary'
+import Toaster from './components/Toaster'
 
 function AdaptiveAnnouncer() {
   const [message, setMessage] = useState('')
@@ -25,6 +26,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
       <AdaptiveAnnouncer />
+      <Toaster />
       <ErrorBoundary><App /></ErrorBoundary>
     </BrowserRouter>
   </StrictMode>,
