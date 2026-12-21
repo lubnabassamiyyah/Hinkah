@@ -1,0 +1,18 @@
+{
+  "name": "حنكة — قيّم بصدق، واختر بوعي",
+  "short_name": "حنكة",
+  "description": "تطبيق لطالبات وطلاب جامعة أم القرى لاكتشاف أماكن الجامعة وتقييمها",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F4FB",
+  "theme_color": "#22164A",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
