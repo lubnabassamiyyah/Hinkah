@@ -110,3 +110,20 @@ html.adaptive-high-contrast a[aria-current="page"] {
   border-color: #000000 !important;
   color: #ffffff !important;
 }
+
+/* Phase 4 audit fix (ChatGPT finding 2, WCAG 1.4.11 / 1.4.3):
+   form-field borders reach >= 3:1 and placeholder text >= 4.5:1 against white. */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+textarea,
+select {
+  border-color: #8a6fc0;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: #3a2470;
+}
+::placeholder {
+  color: #6f6b80;
+  opacity: 1;
+}

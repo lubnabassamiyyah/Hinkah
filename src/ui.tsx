@@ -42,7 +42,7 @@ export function Chip({ active, className, ...props }: ButtonHTMLAttributes<HTMLB
       aria-pressed={active}
       className={cx(
         'min-h-11 rounded-full border px-4 text-sm font-semibold transition',
-        active ? 'border-brand-900 bg-brand-900 text-white' : 'border-brand-200 bg-white text-brand-900 hover:bg-brand-50',
+        active ? 'border-brand-900 bg-brand-900 text-white' : 'border-brand-400 bg-white text-brand-900 hover:bg-brand-50',
         className,
       )}
       {...props}

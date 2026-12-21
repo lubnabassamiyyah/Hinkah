@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Heart } from 'lucide-react'
+import { Heart, Star } from 'lucide-react'
 import { PRICE_LABELS } from '../data/places'
 import { MIN_RATINGS_TO_SHOW, formatRating, publicRating } from '../lib/rating'
-import { Button, Card, EmptyState, LinkButton, PageHeader, RatingBadge } from '../ui'
+import { Button, Card, EmptyState, LinkButton, PageHeader } from '../ui'
 import { usePlaces } from '../lib/usePlaces'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { toast } from '../lib/toast'
@@ -36,7 +36,7 @@ export default function PlaceDetailsPage() {
   {place.imageUrl && <img src={place.imageUrl} alt={`صورة ${place.name}`} className="max-h-96 w-full rounded-2xl object-cover" />}
   <div className="flex justify-end"><Button variant="secondary" disabled={savingAction} onClick={toggleFavorite}><Heart size={18} fill={favorite?'currentColor':'none'} />{favorite?'إزالة من المفضلة':'إضافة للمفضلة'}</Button></div>
   {actionError&&<p role="alert" className="text-sm font-semibold text-red-700">{actionError}</p>}
-  <Card className="flex items-center justify-between gap-4"><div><p className="text-sm text-muted">التقييم العام</p><p className="text-4xl font-extrabold text-ink">{formatRating(shown)}<span className="text-lg font-semibold text-muted"> / 5</span></p><p className="text-sm text-muted">{place.ratingCount} تقييم</p>{shown===null&&place.ratingCount>0&&<p className="mt-1 text-sm text-muted">يُعرض المتوسط بعد {MIN_RATINGS_TO_SHOW} تقييمات على الأقل.</p>}{place.ratingCount===0&&<p className="mt-1 text-sm text-brand-700">كن أول من يقيّم هذا المكان!</p>}</div><RatingBadge value={place.avgRating} count={place.ratingCount}/></Card>
+  <Card className="flex items-center justify-between gap-4"><div><p className="text-sm text-muted">التقييم العام</p><p className="text-4xl font-extrabold text-ink">{formatRating(shown)}<span className="text-lg font-semibold text-muted"> / 5</span></p><p className="text-sm text-muted">{place.ratingCount} تقييم</p>{shown===null&&place.ratingCount>0&&<p className="mt-1 text-sm text-muted">يُعرض المتوسط بعد {MIN_RATINGS_TO_SHOW} تقييمات على الأقل.</p>}{place.ratingCount===0&&<p className="mt-1 text-sm text-brand-700">كن أول من يقيّم هذا المكان!</p>}</div><div className="shrink-0"><LinkButton to={`/rate?place=${place.id}`}><Star size={18} aria-hidden="true" />قيّم المكان</LinkButton></div></Card>
   <Card><h2 className="mb-3 font-bold">الموقع داخل الجامعة</h2><dl className="grid grid-cols-2 gap-4 text-sm"><div><dt className="text-muted">الفرع</dt><dd className="font-semibold">{place.branch}</dd></div><div><dt className="text-muted">المبنى</dt><dd className="font-semibold">{place.building}</dd></div><div className="col-span-2"><dt className="text-muted">وصف الوصول</dt><dd className="font-semibold">{place.access}</dd></div><div><dt className="text-muted">مستوى السعر</dt><dd className="font-semibold">{PRICE_LABELS[place.priceLevel]}</dd></div></dl></Card>
   <Card><h2 className="mb-2 font-bold">نبذة</h2><p className="leading-relaxed text-ink">{place.description}</p></Card>
   <section aria-labelledby="reviews-title" className="space-y-3"><div className="flex items-center justify-between gap-3"><h2 id="reviews-title" className="text-xl font-bold">تجارب الطلاب</h2><span className="text-sm text-muted">{allReviews.length} تجربة</span></div>
