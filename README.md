@@ -14,7 +14,9 @@ Final project for **HCI 2011 — User Interface Design** (Phases 1–4).
 ## Features
 
 - **Discover:** search, categories, branch and minimum-rating filters (All, 3+, 4+, 5), place details with location inside campus.
-- **Rate:** overall score 1–5 first; tags, comment and photos are optional.
+- **Rate in three steps:** score 1–5, then optional tags, comment and photos, then a review step before sending; a progress bar shows "Step n of 3".
+- **Feedback on every action:** success screen and toasts after sending, deleting, favouriting, reporting and replying; an accessible confirmation dialog before any delete.
+- **Usual places first (context-aware):** places a student opens at least twice appear at the top of Home; counts stay on the device and can be cleared.
 - **Suggest a place:** three-step form, moderated before publication.
 - **Use it without an account:** guests rate places with a private per-device guest key (`submit_guest_review`); signing in or registering moves those reviews into the account under its name. No e-mail verification step.
 - **Adaptive UX:** after repeated errors or a 15-second hesitation on a field, the form simplifies itself and contrast is raised once per visit; both are announced to screen readers and reversible.
@@ -88,6 +90,7 @@ The browser uses only public keys: the Firebase web config and the Supabase anon
 - Password show/hide control; Home brand title and subtitle; filled background on the active navigation item; branch name corrected to العابدية.
 - Guest use and no e-mail verification, after testers reported the verification and reset e-mails as a barrier.
 - Live Firestore monitoring dashboard, in-app SUS questionnaire and post-task feedback.
+- Final review: three-step rating with progress, toast confirmations, delete confirmation dialog and the "usual places" section on Home.
 
 ## AI disclosure
 
